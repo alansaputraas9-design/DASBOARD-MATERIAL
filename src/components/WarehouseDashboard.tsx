@@ -12,6 +12,7 @@ import {
   ShieldAlert,
   SlidersHorizontal,
   TrendingUp,
+  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -35,7 +36,7 @@ import {
 
 type GroupFilter = 'ALL' | 'APP' | 'HAR';
 type TurnoverMetric = 'turnover' | 'keluar' | 'masuk';
-type SearchMovementFilter = 'all' | 'active' | 'fast' | 'alert';
+type ItemConditionFilter = 'all' | 'active' | 'fast' | 'alert';
 type LogTypeFilter = 'all' | 'masuk' | 'keluar';
 
 function formatIdNum(val: number, maxDecimals = 2): string {
@@ -71,7 +72,6 @@ export function WarehouseDashboard({ initialSection }: WarehouseDashboardProps =
     Record<string, WarehousePeriodData>
   >({});
   const [loadingPrimary, setLoadingPrimary] = useState<boolean>(true);
-  const [loadingYearly, setLoadingYearly] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
   // Optional custom link loader
@@ -86,12 +86,11 @@ export function WarehouseDashboard({ initialSection }: WarehouseDashboardProps =
   const [turnoverMetric, setTurnoverMetric] =
     useState<TurnoverMetric>('turnover');
 
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchGroup, setSearchGroup] = useState<'ALL' | MaterialGroup>('ALL');
-  const [searchMovement, setSearchMovement] =
-    useState<SearchMovementFilter>('all');
+  const [itemSearchQuery, setItemSearchQuery] = useState('');
+  const [itemGroupFilter, setItemGroupFilter] = useState<'ALL' | MaterialGroup>('ALL');
+  const [itemConditionFilter, setItemConditionFilter] =
+    useState<ItemConditionFilter>('all');
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
-  const [showAllDays, setShowAllDays] = useState(false);
 
   const [logTypeFilter, setLogTypeFilter] = useState<LogTypeFilter>('all');
   const [logDayFilter, setLogDayFilter] = useState<number | 'ALL'>('ALL');
@@ -137,21 +136,16 @@ export function WarehouseDashboard({ initialSection }: WarehouseDashboardProps =
   }, []);
 
   const loadAllMonthsInBackground = useCallback(async () => {
-    setLoadingYearly(true);
-    try {
-      const results = await Promise.allSettled(
-        WAREHOUSE_MONTH_TABS.map((tab) => fetchWarehouseMonthTab(tab))
-      );
-      const nextMap: Record<string, WarehousePeriodData> = {};
-      for (const res of results) {
-        if (res.status === 'fulfilled') {
-          nextMap[res.value.tab.gid] = res.value;
-        }
+    const results = await Promise.allSettled(
+      WAREHOUSE_MONTH_TABS.map((tab) => fetchWarehouseMonthTab(tab))
+    );
+    const nextMap: Record<string, WarehousePeriodData> = {};
+    for (const res of results) {
+      if (res.status === 'fulfilled') {
+        nextMap[res.value.tab.gid] = res.value;
       }
-      setPeriodsByGid((prev) => ({ ...prev, ...nextMap }));
-    } finally {
-      setLoadingYearly(false);
     }
+    setPeriodsByGid((prev) => ({ ...prev, ...nextMap }));
   }, []);
 
   useEffect(() => {
@@ -438,68 +432,22 @@ export function WarehouseDashboard({ initialSection }: WarehouseDashboardProps =
     }));
   }, [activePeriod, chartGroupFilter, turnoverMetric]);
 
-  // Multi-month 2026 trend data (JAN..NOV 2026)
-  const yearlyTrendData = useMemo(() => {
-    return WAREHOUSE_MONTH_TABS.map((tab) => {
-      const p = periodsByGid[tab.gid];
-      if (!p) return null;
-      const masuk = p.items.reduce((s, i) => s + i.jumlahMasuk, 0);
-      const keluar = p.items.reduce((s, i) => s + i.jumlahKeluar, 0);
-      const akhir = p.items.reduce((s, i) => s + i.saldoAkhir, 0);
-      const awal = p.items.reduce((s, i) => s + i.saldoAwal, 0);
-      return {
-        tab,
-        masuk,
-        keluar,
-        awal,
-        akhir,
-        activeItems: p.items.filter(
-          (i) => i.jumlahMasuk > 0 || i.jumlahKeluar > 0
-        ).length,
-      };
-    }).filter((x): x is NonNullable<typeof x> => x !== null);
-  }, [periodsByGid]);
-
-  const yearlyBars = useMemo(
-    () =>
-      yearlyTrendData.map((m) => ({
-        label: m.tab.shortLabel,
-        value: m.masuk,
-        secondaryValue: m.keluar,
-      })),
-    [yearlyTrendData]
-  );
-
-  const yearlyLines = useMemo(
-    () =>
-      yearlyTrendData.map((m) => ({
-        label: m.tab.shortLabel,
-        values: {
-          saldoAkhir: m.akhir,
-          masuk: m.masuk,
-          keluar: m.keluar,
-        },
-      })),
-    [yearlyTrendData]
-  );
-
-  // Searchable table items
-  const filteredItems = useMemo(() => {
+  const filteredCatalogItems = useMemo(() => {
     if (!activePeriod) return [];
-    const q = searchQuery.trim().toLowerCase();
+    const q = itemSearchQuery.trim().toLowerCase();
     return activePeriod.items.filter((item) => {
-      if (searchGroup !== 'ALL' && item.group !== searchGroup) return false;
+      if (itemGroupFilter !== 'ALL' && item.group !== itemGroupFilter) return false;
       if (
-        searchMovement === 'active' &&
+        itemConditionFilter === 'active' &&
         item.jumlahMasuk === 0 &&
         item.jumlahKeluar === 0
       ) {
         return false;
       }
-      if (searchMovement === 'fast' && item.movementClass !== 'Fast Moving') {
+      if (itemConditionFilter === 'fast' && item.movementClass !== 'Fast Moving') {
         return false;
       }
-      if (searchMovement === 'alert') {
+      if (itemConditionFilter === 'alert') {
         const sim = safetyResultsMap.get(item.id);
         if (
           !sim ||
@@ -520,37 +468,11 @@ export function WarehouseDashboard({ initialSection }: WarehouseDashboardProps =
     });
   }, [
     activePeriod,
-    searchQuery,
-    searchGroup,
-    searchMovement,
+    itemSearchQuery,
+    itemGroupFilter,
+    itemConditionFilter,
     safetyResultsMap,
   ]);
-
-  const selectedItemDailyChart = useMemo(() => {
-    if (!selectedItem) return [];
-    return selectedItem.daily.map((d) => ({
-      label: String(d.day),
-      value: d.masuk,
-      secondaryValue: d.keluar,
-    }));
-  }, [selectedItem]);
-
-  const selectedItemDaysBreakdown = useMemo(() => {
-    if (!selectedItem) return [];
-    let running = selectedItem.saldoAwal;
-    const rows = selectedItem.daily.map((d) => {
-      running = running + d.masuk - d.keluar;
-      return {
-        day: d.day,
-        masuk: d.masuk,
-        keluar: d.keluar,
-        saldoAfter: running,
-      };
-    });
-    if (showAllDays) return rows;
-    const nonZero = rows.filter((r) => r.masuk > 0 || r.keluar > 0);
-    return nonZero.length > 0 ? nonZero : rows.slice(0, 10);
-  }, [selectedItem, showAllDays]);
 
   const filteredDailyLogs = useMemo(() => {
     if (!activePeriod) return [];
@@ -693,8 +615,7 @@ export function WarehouseDashboard({ initialSection }: WarehouseDashboardProps =
           <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-1.5">
             {[
               { id: 'section-charts', label: 'Grafik Harian' },
-              { id: 'section-yearly', label: 'Tren 2026' },
-              { id: 'section-search', label: 'Pencarian Item' },
+              { id: 'section-item-search', label: 'Pencarian Material' },
               { id: 'section-logs', label: 'Detail Mutasi' },
               { id: 'section-safety', label: 'Safety Stok' },
             ].map((sec) => (
@@ -1038,365 +959,191 @@ export function WarehouseDashboard({ initialSection }: WarehouseDashboardProps =
               </div>
             </section>
 
-            {/* SECTION 2: YEARLY 2026 TREND ACROSS ALL 11 TABS (JAN..NOV 2026) */}
-            <section id="section-yearly" className="space-y-4 scroll-mt-20">
+            {/* SECTION 2: PENCARIAN MATERIAL PER ITEM */}
+            <section
+              id="section-item-search"
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4 scroll-mt-20"
+            >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
                   <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                    <TrendingUp className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
-                    <span>
-                      Grafik Tren Material Tahunan 2026 (JAN – NOV 2026)
-                    </span>
+                    <Search className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+                    <span>Pencarian Material per Item</span>
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Perbandingan volume masuk, keluar, dan saldo akhir seluruh tab bulanan pada spreadsheet terlampir ({yearlyTrendData.length} / {WAREHOUSE_MONTH_TABS.length} bulan termuat).
+                    Cari material berdasarkan kode, nama, satuan, atau kelompok bidang pada periode {activePeriod.periodLabel}.
                   </p>
                 </div>
-                {loadingYearly && (
-                  <span className="text-xs font-mono text-cyan-700 dark:text-cyan-400">
-                    Memuat seluruh tab bulanan 2026...
-                  </span>
-                )}
+                <span className="text-xs font-mono tabular-nums font-semibold text-cyan-700 dark:text-cyan-400">
+                  {filteredCatalogItems.length} / {activePeriod.items.length} item
+                </span>
               </div>
 
-              <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                      Perbandingan Material Masuk vs Keluar per Bulan (2026)
-                    </h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Total unit penerimaan dan pemakaian material dari Januari hingga November 2026.
-                    </p>
-                  </div>
-                  <VerticalBarChart
-                    data={yearlyBars}
-                    primaryLabel="Total Masuk"
-                    secondaryLabel="Total Keluar"
-                    primaryColor="#16a34a"
-                    secondaryColor="#d97706"
-                    height={230}
-                    unit="unit"
-                    ariaLabel="Grafik perbandingan masuk dan keluar bulanan tahun 2026"
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                <div className="sm:col-span-6 relative">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={itemSearchQuery}
+                    onChange={(e) => setItemSearchQuery(e.target.value)}
+                    placeholder="Cari kode (mis. 3250048), MCB, NFA2X, kWH..."
+                    className="w-full pl-9 pr-8 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/30 focus:border-cyan-500"
                   />
+                  {itemSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setItemSearchQuery('')}
+                      aria-label="Hapus pencarian material"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
 
-                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                      Kurva Saldo Akhir Gudang per Bulan (2026)
-                    </h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Pergerakan total stok akhir bulan serta perbandingan volume mutasi bulanan.
-                    </p>
-                  </div>
-                  <MultiLineChart
-                    data={yearlyLines}
-                    series={[
-                      { key: 'saldoAkhir', label: 'Saldo Akhir', color: '#0284c7' },
-                      { key: 'masuk', label: 'Total Masuk', color: '#16a34a' },
-                      { key: 'keluar', label: 'Total Keluar', color: '#d97706', dashed: true },
-                    ]}
-                    height={230}
-                    unit="unit"
-                    ariaLabel="Grafik kurva saldo akhir bulanan tahun 2026"
-                  />
+                <div className="sm:col-span-3">
+                  <select
+                    aria-label="Filter kelompok material"
+                    value={itemGroupFilter}
+                    onChange={(e) =>
+                      setItemGroupFilter(e.target.value as 'ALL' | MaterialGroup)
+                    }
+                    className="w-full px-2.5 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200"
+                  >
+                    <option value="ALL">Semua Kelompok</option>
+                    <option value="APP">Kelompok APP</option>
+                    <option value="HAR">Kelompok HAR</option>
+                  </select>
+                </div>
+
+                <div className="sm:col-span-3">
+                  <select
+                    aria-label="Filter kondisi pergerakan material"
+                    value={itemConditionFilter}
+                    onChange={(e) =>
+                      setItemConditionFilter(e.target.value as ItemConditionFilter)
+                    }
+                    className="w-full px-2.5 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200"
+                  >
+                    <option value="all">Semua Kondisi</option>
+                    <option value="active">Hanya Bermutasi</option>
+                    <option value="fast">Fast Moving</option>
+                    <option value="alert">Siaga Safety Stok</option>
+                  </select>
                 </div>
               </div>
-            </section>
 
-            {/* SECTION 3: SEARCHABLE MATERIAL CATALOG & SELECTED ITEM DAILY BREAKDOWN */}
-            <section
-              id="section-search"
-              className="grid grid-cols-1 xl:grid-cols-12 gap-4 scroll-mt-20"
-            >
-              <div className="xl:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                      <Search className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
-                      <span>Daftar Pencarian Material per Item</span>
-                    </h2>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Klik baris item untuk melihat grafik dan rincian harian tanggal 1–31.
-                    </p>
-                  </div>
-                  <span className="text-xs font-mono tabular-nums font-semibold text-cyan-700 dark:text-cyan-400">
-                    {filteredItems.length} / {activePeriod.items.length} item
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                  <div className="sm:col-span-6 relative">
-                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Cari kode (mis. 3250048), MCB, NFA2X, kWH..."
-                      className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/30 focus:border-cyan-500"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-3">
-                    <select
-                      aria-label="Filter kelompok material"
-                      value={searchGroup}
-                      onChange={(e) =>
-                        setSearchGroup(e.target.value as 'ALL' | MaterialGroup)
-                      }
-                      className="w-full px-2.5 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200"
-                    >
-                      <option value="ALL">Semua Kelompok</option>
-                      <option value="APP">Kelompok APP</option>
-                      <option value="HAR">Kelompok HAR</option>
-                    </select>
-                  </div>
-
-                  <div className="sm:col-span-3">
-                    <select
-                      aria-label="Filter kondisi pergerakan"
-                      value={searchMovement}
-                      onChange={(e) =>
-                        setSearchMovement(e.target.value as SearchMovementFilter)
-                      }
-                      className="w-full px-2.5 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200"
-                    >
-                      <option value="all">Semua Kondisi</option>
-                      <option value="active">Hanya Bermutasi</option>
-                      <option value="fast">Fast Moving</option>
-                      <option value="alert">Siaga Safety Stok</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="overflow-x-auto max-h-[520px] border border-slate-200 dark:border-slate-800 rounded-lg">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead className="bg-slate-50 dark:bg-slate-800/90 sticky top-0 z-10 border-b border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
+              <div className="overflow-x-auto max-h-[460px] border border-slate-200 dark:border-slate-800 rounded-lg">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead className="bg-slate-50 dark:bg-slate-800/90 sticky top-0 z-10 border-b border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
+                    <tr>
+                      <th className="py-2.5 px-3 font-semibold">Kode / Kel.</th>
+                      <th className="py-2.5 px-3 font-semibold">Nama Material</th>
+                      <th className="py-2.5 px-2.5 font-semibold text-right">Saldo Awal</th>
+                      <th className="py-2.5 px-2.5 font-semibold text-right text-emerald-700 dark:text-emerald-400">
+                        Masuk
+                      </th>
+                      <th className="py-2.5 px-2.5 font-semibold text-right text-amber-700 dark:text-amber-400">
+                        Keluar
+                      </th>
+                      <th className="py-2.5 px-2.5 font-semibold text-right text-sky-700 dark:text-sky-400">
+                        Saldo Akhir
+                      </th>
+                      <th className="py-2.5 px-3 font-semibold">Status Stok</th>
+                      <th className="py-2.5 px-3 font-semibold text-right">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {filteredCatalogItems.length === 0 ? (
                       <tr>
-                        <th className="py-2.5 px-3 font-semibold">Kode / Kel.</th>
-                        <th className="py-2.5 px-3 font-semibold">Nama Material</th>
-                        <th className="py-2.5 px-2.5 font-semibold text-right">Awal</th>
-                        <th className="py-2.5 px-2.5 font-semibold text-right text-emerald-700">
-                          Masuk
-                        </th>
-                        <th className="py-2.5 px-2.5 font-semibold text-right text-amber-700">
-                          Keluar
-                        </th>
-                        <th className="py-2.5 px-2.5 font-semibold text-right text-sky-700">
-                          Akhir
-                        </th>
-                        <th className="py-2.5 px-3 font-semibold">Status Stok</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {filteredItems.length === 0 ? (
-                        <tr>
-                          <td
-                            colSpan={7}
-                            className="py-8 text-center text-xs text-slate-500"
-                          >
-                            Tidak ada material yang cocok dengan pencarian Anda.
-                          </td>
-                        </tr>
-                      ) : (
-                        filteredItems.map((item) => {
-                          const isSelected = selectedItem?.id === item.id;
-                          const sim = safetyResultsMap.get(item.id);
-                          return (
-                            <tr
-                              key={item.id}
-                              onClick={() => setSelectedItemId(item.id)}
-                              className={`cursor-pointer transition-colors ${
-                                isSelected
-                                  ? 'bg-sky-50/90'
-                                  : 'hover:bg-slate-50/80'
-                              }`}
-                            >
-                              <td className="py-2.5 px-3 font-mono tabular-nums whitespace-nowrap">
-                                <div className="font-semibold text-slate-800">
-                                  {item.kode}
-                                </div>
-                                <div className="text-[11px] text-slate-500">
-                                  {item.group} · {item.satuan}
-                                </div>
-                              </td>
-                              <td className="py-2.5 px-3 min-w-[190px]">
-                                <div className="font-medium text-slate-900 leading-snug">
-                                  {item.nama}
-                                </div>
-                                <div className="text-[11px] text-slate-500 font-mono tabular-nums mt-0.5">
-                                  Putaran {item.turnoverRate.toFixed(2)}x ·{' '}
-                                  {item.movementClass}
-                                </div>
-                              </td>
-                              <td className="py-2.5 px-2.5 text-right font-mono tabular-nums text-slate-600">
-                                {formatIdNum(item.saldoAwal, 0)}
-                              </td>
-                              <td className="py-2.5 px-2.5 text-right font-mono tabular-nums font-semibold text-emerald-700">
-                                {item.jumlahMasuk > 0
-                                  ? `+${formatIdNum(item.jumlahMasuk, 0)}`
-                                  : '0'}
-                              </td>
-                              <td className="py-2.5 px-2.5 text-right font-mono tabular-nums font-semibold text-amber-700">
-                                {item.jumlahKeluar > 0
-                                  ? `-${formatIdNum(item.jumlahKeluar, 0)}`
-                                  : '0'}
-                              </td>
-                              <td className="py-2.5 px-2.5 text-right font-mono tabular-nums font-bold text-slate-900">
-                                {formatIdNum(item.saldoAkhir, 0)}
-                              </td>
-                              <td className="py-2.5 px-3 whitespace-nowrap">
-                                {sim && (
-                                  <span
-                                    className={`inline-block px-2 py-0.5 text-[11px] font-semibold border rounded ${getSafetyStatusClasses(
-                                      sim.status
-                                    )}`}
-                                  >
-                                    {sim.statusLabel}
-                                  </span>
-                                )}
-                              </td>
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              <div className="xl:col-span-5 bg-white border border-slate-200 rounded-xl p-5 space-y-4">
-                {selectedItem ? (
-                  <>
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="text-xs font-mono text-sky-700 font-semibold">
-                          {selectedItem.group} · KODE {selectedItem.kode} ({selectedItem.satuan})
-                        </div>
-                        <h3 className="text-sm font-bold text-slate-900 mt-0.5 break-words">
-                          {selectedItem.nama}
-                        </h3>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => scrollToSection('section-safety')}
-                        className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-lg transition-colors whitespace-nowrap"
-                      >
-                        <SlidersHorizontal className="w-3.5 h-3.5" />
-                        <span>Simulasi Safety</span>
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-4 gap-2">
-                      <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
-                        <div className="text-[11px] text-slate-500">Awal</div>
-                        <div className="text-sm font-bold font-mono tabular-nums text-slate-800">
-                          {formatIdNum(selectedItem.saldoAwal, 0)}
-                        </div>
-                      </div>
-                      <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200">
-                        <div className="text-[11px] text-emerald-700">Masuk</div>
-                        <div className="text-sm font-bold font-mono tabular-nums text-emerald-700">
-                          +{formatIdNum(selectedItem.jumlahMasuk, 0)}
-                        </div>
-                      </div>
-                      <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200">
-                        <div className="text-[11px] text-amber-800">Keluar</div>
-                        <div className="text-sm font-bold font-mono tabular-nums text-amber-700">
-                          -{formatIdNum(selectedItem.jumlahKeluar, 0)}
-                        </div>
-                      </div>
-                      <div className="p-2.5 rounded-lg bg-sky-50 border border-sky-200">
-                        <div className="text-[11px] text-sky-800">Akhir</div>
-                        <div className="text-sm font-bold font-mono tabular-nums text-sky-800">
-                          {formatIdNum(selectedItem.saldoAkhir, 0)}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div>
-                      <div className="text-xs font-semibold text-slate-700 mb-2">
-                        Pergerakan Harian Tanggal 1–31 Item Terpilih
-                      </div>
-                      <VerticalBarChart
-                        data={selectedItemDailyChart}
-                        primaryLabel="Masuk"
-                        secondaryLabel="Keluar"
-                        primaryColor="#16a34a"
-                        secondaryColor="#d97706"
-                        height={175}
-                        unit={selectedItem.satuan}
-                        ariaLabel={`Grafik harian ${selectedItem.nama}`}
-                      />
-                    </div>
-
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-slate-700">
-                          Rincian Tanggal ({selectedItem.activeDaysMasuk} masuk /{' '}
-                          {selectedItem.activeDaysKeluar} keluar)
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setShowAllDays((v) => !v)}
-                          className="text-xs font-medium text-sky-700 hover:underline"
+                        <td
+                          colSpan={8}
+                          className="py-8 text-center text-xs text-slate-500 dark:text-slate-400"
                         >
-                          {showAllDays ? 'Hanya Tgl Bermutasi' : 'Tampilkan 31 Hari'}
-                        </button>
-                      </div>
-
-                      <div className="max-h-[210px] overflow-y-auto border border-slate-200 rounded-lg">
-                        <table className="w-full text-xs text-left border-collapse">
-                          <thead className="bg-slate-50 sticky top-0 border-b border-slate-200 text-slate-600">
-                            <tr>
-                              <th className="py-2 px-2.5 font-semibold">Tgl</th>
-                              <th className="py-2 px-2.5 font-semibold text-right text-emerald-700">
-                                Masuk
-                              </th>
-                              <th className="py-2 px-2.5 font-semibold text-right text-amber-700">
-                                Keluar
-                              </th>
-                              <th className="py-2 px-2.5 font-semibold text-right text-sky-700">
-                                Saldo
-                              </th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
-                            {selectedItemDaysBreakdown.map((row) => (
-                              <tr key={row.day}>
-                                <td className="py-1.5 px-2.5 text-slate-700 font-semibold">
-                                  Tanggal {row.day}
-                                </td>
-                                <td className="py-1.5 px-2.5 text-right text-emerald-700">
-                                  {row.masuk > 0
-                                    ? `+${formatIdNum(row.masuk, 0)}`
-                                    : '—'}
-                                </td>
-                                <td className="py-1.5 px-2.5 text-right text-amber-700">
-                                  {row.keluar > 0
-                                    ? `-${formatIdNum(row.keluar, 0)}`
-                                    : '—'}
-                                </td>
-                                <td className="py-1.5 px-2.5 text-right font-semibold text-slate-900">
-                                  {formatIdNum(row.saldoAfter, 0)}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  <div className="py-12 text-center text-xs text-slate-500">
-                    Pilih item material dari tabel di sebelah kiri untuk melihat grafik hariannya.
-                  </div>
-                )}
+                          Tidak ada material yang cocok dengan pencarian Anda.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredCatalogItems.map((item) => {
+                        const isSelected = selectedItem?.id === item.id;
+                        const sim = safetyResultsMap.get(item.id);
+                        return (
+                          <tr
+                            key={item.id}
+                            onClick={() => setSelectedItemId(item.id)}
+                            className={`cursor-pointer transition-colors ${
+                              isSelected
+                                ? 'bg-cyan-50/80 dark:bg-cyan-950/40'
+                                : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/50'
+                            }`}
+                          >
+                            <td className="py-2.5 px-3 font-mono tabular-nums whitespace-nowrap">
+                              <div className="font-semibold text-slate-800 dark:text-slate-100">
+                                {item.kode}
+                              </div>
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                                {item.group} · {item.satuan}
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-3 min-w-[220px]">
+                              <div className="font-medium text-slate-900 dark:text-slate-100 leading-snug">
+                                {item.nama}
+                              </div>
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums mt-0.5">
+                                Putaran {item.turnoverRate.toFixed(2)}x · {item.movementClass}
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-2.5 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                              {formatIdNum(item.saldoAwal, 0)}
+                            </td>
+                            <td className="py-2.5 px-2.5 text-right font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                              {item.jumlahMasuk > 0
+                                ? `+${formatIdNum(item.jumlahMasuk, 0)}`
+                                : '0'}
+                            </td>
+                            <td className="py-2.5 px-2.5 text-right font-mono tabular-nums font-semibold text-amber-700 dark:text-amber-400 whitespace-nowrap">
+                              {item.jumlahKeluar > 0
+                                ? `-${formatIdNum(item.jumlahKeluar, 0)}`
+                                : '0'}
+                            </td>
+                            <td className="py-2.5 px-2.5 text-right font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                              {formatIdNum(item.saldoAkhir, 0)}
+                            </td>
+                            <td className="py-2.5 px-3 whitespace-nowrap">
+                              {sim && (
+                                <span
+                                  className={`inline-block px-2 py-0.5 text-[11px] font-semibold border rounded ${getSafetyStatusClasses(
+                                    sim.status
+                                  )}`}
+                                >
+                                  {sim.statusLabel}
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedItemId(item.id);
+                                  scrollToSection('section-safety');
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-cyan-700 dark:text-cyan-300 bg-cyan-50 dark:bg-cyan-950/60 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 border border-cyan-200 dark:border-cyan-800 rounded-md transition-colors"
+                              >
+                                <SlidersHorizontal className="w-3 h-3" />
+                                <span>Simulasi</span>
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
               </div>
             </section>
 
-            {/* SECTION 4: DETAIL LOG TRANSAKSI HARIAN */}
+            {/* SECTION 3: DETAIL LOG TRANSAKSI HARIAN */}
             <section
               id="section-logs"
               className="bg-white border border-slate-200 rounded-xl p-5 space-y-4 scroll-mt-20"

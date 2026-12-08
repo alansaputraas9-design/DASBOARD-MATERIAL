@@ -4,10 +4,8 @@ import {
   CalendarDays,
   ChevronRight,
   Moon,
-  Search,
   ShieldAlert,
   Sun,
-  TrendingUp,
   Users,
   Wrench,
   Zap,
@@ -181,27 +179,6 @@ export function PortalHomeView({
       iconBg: 'bg-cyan-600 text-white',
       icon: BarChart3,
       destination: { menu: 'warehouse', section: 'section-charts' },
-    },
-    {
-      id: 'tren-tahunan',
-      title: 'Grafik Tren & Perputaran 2026',
-      subtitle: 'Perbandingan arus masuk vs keluar antar bulan & kurva saldo tahunan',
-      metricText: 'JAN 2026 – NOV 2026 · APP & HAR',
-      iconBg: 'bg-indigo-600 text-white',
-      icon: TrendingUp,
-      destination: { menu: 'warehouse', section: 'section-yearly' },
-    },
-    {
-      id: 'pencarian-item',
-      title: 'Daftar Pencarian & Mutasi Item',
-      subtitle: 'Cari kode/nama material, rincian harian tgl 1–31 & log transaksi',
-      metricText:
-        stats.warehouseItems !== null
-          ? `${stats.warehouseItems} Material Terdaftar`
-          : 'Katalog APP & HAR',
-      iconBg: 'bg-sky-600 text-white',
-      icon: Search,
-      destination: { menu: 'warehouse', section: 'section-search' },
     },
     {
       id: 'safety-stock',
