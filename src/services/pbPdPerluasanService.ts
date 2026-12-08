@@ -24,7 +24,7 @@ export const PB_PD_SHEETS: PbPdSheetMeta[] = [
     gid: '140481099',
     label: 'Sheet 2026 (PB/PD & Perluasan)',
     description:
-      'Data permohonan pasang baru, perubahan daya, survey, gambar teknik, KKP UP3, SPBJ & progres perluasan',
+      'Data permohonan pasang baru, perubahan daya, survey, gambar teknik, KKP UP3, SPBJ & progres perluasan (62 kolom)',
     editUrl: `https://docs.google.com/spreadsheets/d/${PB_PD_SPREADSHEET_ID}/edit?gid=140481099#gid=140481099`,
   },
   {
@@ -33,7 +33,7 @@ export const PB_PD_SHEETS: PbPdSheetMeta[] = [
     gid: '396912429',
     label: 'Sheet LSP (AP2T & SLO)',
     description:
-      'Monitoring permohonan pasang baru AP2T Online, paket SAR, pembayaran, status LSP & penerbit NIDI/SLO',
+      'Monitoring permohonan pasang baru AP2T Online, paket SAR, pembayaran, status LSP & penerbit NIDI/SLO (46 kolom)',
     editUrl: `https://docs.google.com/spreadsheets/d/${PB_PD_SPREADSHEET_ID}/edit?gid=396912429#gid=396912429`,
   },
   {
@@ -46,6 +46,14 @@ export const PB_PD_SHEETS: PbPdSheetMeta[] = [
     editUrl: `https://docs.google.com/spreadsheets/d/${PB_PD_SPREADSHEET_ID}/edit?gid=1185478735#gid=1185478735`,
   },
 ];
+
+export interface SheetColumnDef {
+  index: number;
+  groupLabel: string;
+  subGroupLabel: string;
+  label: string;
+  fullLabel: string;
+}
 
 export interface PbPd2026Record {
   id: string;
@@ -95,6 +103,7 @@ export interface PbPd2026Record {
   petugasPasang: string;
   ketGambar: string;
   solusi: string;
+  cells: string[];
 }
 
 export interface PbPdLspRecord {
@@ -125,6 +134,7 @@ export interface PbPdLspRecord {
   penerbitNidi: string;
   penerbitSlo: string;
   kategoriSloLsp: string;
+  cells: string[];
 }
 
 export interface PbPdKetNote {
@@ -142,7 +152,9 @@ export interface PbPdHolidayItem {
 export interface PbPdFullDataset {
   title: string;
   fetchedAt: Date;
+  columns2026: SheetColumnDef[];
   sheet2026: PbPd2026Record[];
+  columnsLsp: SheetColumnDef[];
   sheetLsp: PbPdLspRecord[];
   sheetKetNotes: PbPdKetNote[];
   sheetKetHolidays: PbPdHolidayItem[];
@@ -184,9 +196,80 @@ function cleanDash(raw: string | undefined): string {
   return val;
 }
 
-export function parsePbPd2026Csv(csvText: string): PbPd2026Record[] {
+function build2026ColumnDefs(rows: string[][], dataStartIdx: number): SheetColumnDef[] {
+  const r4 = rows[4] || [];
+  const r5 = rows[5] || [];
+  const r6 = rows[6] || [];
+  const colCount = Math.max(
+    r4.length,
+    r5.length,
+    r6.length,
+    rows[dataStartIdx]?.length || 0,
+    62
+  );
+
+  // Explicit merged parent spans matching the spreadsheet layout (R4 & R5)
+  const r4Groups: Array<[number, number, string]> = [
+    [3, 5, 'ALAMAT PELANGGAN'],
+    [9, 10, 'TARIF / DAYA SEBELUM'],
+    [11, 12, 'TARIF / DAYA SESUDAH'],
+    [18, 19, 'SURVEY PETUGAS'],
+    [20, 21, 'GAMBAR TEKNIK'],
+    [26, 27, 'PERHITUNGAN KKP'],
+    [28, 30, 'BALASAN KONFIRMASI PERSETUJUAN UP3'],
+    [31, 32, 'SURAT PEMBANGUNAN JARINGAN'],
+    [34, 35, 'SPBJ PERLUASAN JARINGAN'],
+    [36, 41, 'TIANG'],
+    [42, 54, 'PERLUASAN JARINGAN'],
+    [56, 57, 'RENCANA PADAM'],
+    [58, 59, 'PEMASANGAN KWH METER'],
+  ];
+
+  const r5SubGroups: Array<[number, number, string]> = [
+    [43, 45, 'JTM'],
+    [46, 48, 'TRAFO'],
+    [49, 51, 'PANEL DISTRIBUSI'],
+    [52, 54, 'JTR'],
+  ];
+
+  const findSpanLabel = (spans: Array<[number, number, string]>, idx: number) => {
+    const hit = spans.find(([s, e]) => idx >= s && idx <= e);
+    return hit ? hit[2] : '';
+  };
+
+  const defs: SheetColumnDef[] = [];
+  for (let c = 0; c < colCount; c++) {
+    const v4 = cleanCell(r4[c]);
+    const v5 = cleanCell(r5[c]);
+    const v6 = cleanCell(r6[c]);
+
+    const groupLabel = v4 || findSpanLabel(r4Groups, c);
+    const subGroupLabel = v5 || findSpanLabel(r5SubGroups, c);
+    const leaf = v6 || v5 || v4 || `Kolom ${c + 1}`;
+
+    const parts = Array.from(
+      new Set([groupLabel, subGroupLabel, leaf].filter(Boolean))
+    );
+    const fullLabel = parts.join(' · ');
+
+    defs.push({
+      index: c,
+      groupLabel,
+      subGroupLabel,
+      label: leaf,
+      fullLabel,
+    });
+  }
+
+  return defs;
+}
+
+export function parsePbPd2026Sheet(csvText: string): {
+  columns: SheetColumnDef[];
+  records: PbPd2026Record[];
+} {
   const rows = parseDelimitedText(csvText);
-  if (rows.length === 0) return [];
+  if (rows.length === 0) return { columns: [], records: [] };
 
   let dataStartIdx = 8;
   for (let i = 0; i < Math.min(12, rows.length); i++) {
@@ -203,7 +286,10 @@ export function parsePbPd2026Csv(csvText: string): PbPd2026Record[] {
     }
   }
 
+  const columns = build2026ColumnDefs(rows, dataStartIdx);
+  const colCount = columns.length;
   const records: PbPd2026Record[] = [];
+
   for (let i = dataStartIdx; i < rows.length; i++) {
     const row = rows[i];
     const no = cleanCell(row[0]);
@@ -214,6 +300,11 @@ export function parsePbPd2026Csv(csvText: string): PbPd2026Record[] {
     if (no === '1' && namaPelanggan === '3' && nomorAgenda === '8') continue;
     if (namaPelanggan.toUpperCase() === 'TOTAL' || no.toUpperCase() === 'TOTAL') {
       continue;
+    }
+
+    const cells: string[] = [];
+    for (let c = 0; c < colCount; c++) {
+      cells.push(cleanCell(row[c]));
     }
 
     records.push({
@@ -264,10 +355,15 @@ export function parsePbPd2026Csv(csvText: string): PbPd2026Record[] {
       petugasPasang: cleanDash(row[59]),
       ketGambar: cleanCell(row[60]),
       solusi: cleanCell(row[61]),
+      cells,
     });
   }
 
-  return records;
+  return { columns, records };
+}
+
+export function parsePbPd2026Csv(csvText: string): PbPd2026Record[] {
+  return parsePbPd2026Sheet(csvText).records;
 }
 
 function classifyLspSloStatus(
@@ -283,9 +379,12 @@ function classifyLspSloStatus(
   return 'Belum Bayar / Menunggu Proses';
 }
 
-export function parsePbPdLspCsv(csvText: string): PbPdLspRecord[] {
+export function parsePbPdLspSheet(csvText: string): {
+  columns: SheetColumnDef[];
+  records: PbPdLspRecord[];
+} {
   const rows = parseDelimitedText(csvText);
-  if (rows.length === 0) return [];
+  if (rows.length === 0) return { columns: [], records: [] };
 
   let headerIdx = 0;
   for (let i = 0; i < Math.min(5, rows.length); i++) {
@@ -296,12 +395,31 @@ export function parsePbPdLspCsv(csvText: string): PbPdLspRecord[] {
     }
   }
 
+  const headerRow = rows[headerIdx] || [];
+  const colCount = Math.max(headerRow.length, 46);
+  const columns: SheetColumnDef[] = [];
+  for (let c = 0; c < colCount; c++) {
+    const label = cleanCell(headerRow[c]) || `Kolom ${c + 1}`;
+    columns.push({
+      index: c,
+      groupLabel: '',
+      subGroupLabel: '',
+      label,
+      fullLabel: label,
+    });
+  }
+
   const records: PbPdLspRecord[] = [];
   for (let i = headerIdx + 1; i < rows.length; i++) {
     const r = rows[i];
     const noAgenda = cleanCell(r[0]);
     const nama = cleanCell(r[4]);
     if (!noAgenda && !nama) continue;
+
+    const cells: string[] = [];
+    for (let c = 0; c < colCount; c++) {
+      cells.push(cleanCell(r[c]));
+    }
 
     const tglBayar = cleanDash(r[18]);
     const penerbitNidi = cleanCell(r[44]);
@@ -335,10 +453,15 @@ export function parsePbPdLspCsv(csvText: string): PbPdLspRecord[] {
       penerbitNidi,
       penerbitSlo,
       kategoriSloLsp: classifyLspSloStatus(penerbitSlo, penerbitNidi, tglBayar),
+      cells,
     });
   }
 
-  return records;
+  return { columns, records };
+}
+
+export function parsePbPdLspCsv(csvText: string): PbPdLspRecord[] {
+  return parsePbPdLspSheet(csvText).records;
 }
 
 export function parsePbPdKetCsv(csvText: string): {
@@ -394,13 +517,17 @@ export async function fetchPbPdFullDataset(): Promise<PbPdFullDataset> {
     fetchPublicGoogleSheetCsv(PB_PD_SPREADSHEET_ID, metaKet.gid, 'PB/PD Sheet Ket.'),
   ]);
 
+  const parsed2026 = parsePbPd2026Sheet(csv2026);
+  const parsedLsp = parsePbPdLspSheet(csvLsp);
   const parsedKet = parsePbPdKetCsv(csvKet);
 
   return {
     title: 'Monitoring PB PD Perluasan & Potensial ULP Kalebajeng (3 Sheet Live)',
     fetchedAt: new Date(),
-    sheet2026: parsePbPd2026Csv(csv2026),
-    sheetLsp: parsePbPdLspCsv(csvLsp),
+    columns2026: parsed2026.columns,
+    sheet2026: parsed2026.records,
+    columnsLsp: parsedLsp.columns,
+    sheetLsp: parsedLsp.records,
     sheetKetNotes: parsedKet.notes,
     sheetKetHolidays: parsedKet.holidays,
   };
@@ -438,7 +565,10 @@ export function groupPbPd2026Records(
         break;
       case 'progressPerluasan':
         label = r.progressPerluasan || 'Belum Diisi';
-        subVal = r.vendorJaringan !== 'Belum Ditunjuk' ? r.vendorJaringan : r.statusPermohonan;
+        subVal =
+          r.vendorJaringan !== 'Belum Ditunjuk'
+            ? r.vendorJaringan
+            : r.statusPermohonan;
         break;
       case 'vendorJaringan':
         label = r.vendorJaringan || 'Belum Ditunjuk';
@@ -540,85 +670,21 @@ export function groupPbPdLspRecords(
 
 export function exportPbPd2026ToCSV(
   records: PbPd2026Record[],
+  columns: SheetColumnDef[],
   label = 'sheet-2026'
 ): void {
-  const headers = [
-    'NO',
-    'PIC & TELEPON',
-    'NAMA PELANGGAN',
-    'DUSUN',
-    'DESA/KELURAHAN',
-    'KECAMATAN',
-    'ID PELANGGAN',
-    'NOMOR AGENDA',
-    'MUTASI',
-    'TARIF SEBELUM',
-    'DAYA SEBELUM',
-    'TARIF SESUDAH',
-    'DAYA SESUDAH',
-    'PERUNTUKAN',
-    'TANGGAL MOHON',
-    'STATUS PERMOHONAN',
-    'TANGGAL BAYAR',
-    'DURASI KALENDER',
-    'DURASI KERJA',
-    'STATUS SURVEY',
-    'STATUS GAMBAR',
-    'LINK GAMBAR',
-    'STATUS SURAT AMS',
-    'PERSETUJUAN UP3',
-    'PROGRESS PERLUASAN',
-    'NOMOR SPBJ',
-    'VENDOR JARINGAN',
-    'TIANG JTM',
-    'TIANG JTR',
-    'JTM (M)',
-    'TRAFO (KVA)',
-    'JTR (M)',
-    'KET GAMBAR',
-    'SOLUSI',
-  ];
-
+  const headers = columns.map((c) => c.fullLabel);
   const esc = (v: string | number) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+
   const lines = [
     headers.map(esc).join(','),
     ...records.map((r) =>
-      [
-        r.no,
-        r.picTelepon,
-        r.namaPelanggan,
-        r.dusun,
-        r.desaKelurahan,
-        r.kecamatan,
-        r.idPelanggan ? `'${r.idPelanggan}` : '',
-        r.nomorAgenda ? `'${r.nomorAgenda}` : '',
-        r.mutasi,
-        r.tarifSebelum,
-        r.dayaSebelum,
-        r.tarifSesudah,
-        r.dayaSesudah,
-        r.peruntukan,
-        r.tanggalMohon,
-        r.statusPermohonan,
-        r.tanggalBayar,
-        r.durasiKalender,
-        r.durasiKerja,
-        r.statusSurvey,
-        r.statusGambar,
-        r.linkGambar,
-        r.statusSuratAms,
-        r.statusPersetujuanUp3,
-        r.progressPerluasan,
-        r.nomorSpbj,
-        r.vendorJaringan,
-        r.jumlahTiangJtm,
-        r.jumlahTiangJtr,
-        r.jumlahJtmMeter,
-        r.kapasitasTrafoKva,
-        r.jumlahJtrMeter,
-        r.ketGambar,
-        r.solusi,
-      ]
+      columns
+        .map((col) => {
+          const val = r.cells[col.index] || '';
+          if ((col.index === 6 || col.index === 7) && val) return `'${val}`;
+          return val;
+        })
         .map(esc)
         .join(',')
     ),
@@ -629,7 +695,7 @@ export function exportPbPd2026ToCSV(
   const link = document.createElement('a');
   const safe = label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   link.href = url;
-  link.setAttribute('download', `monitoring-pb-pd-2026-${safe}.csv`);
+  link.setAttribute('download', `monitoring-pb-pd-2026-semua-kolom-${safe}.csv`);
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
@@ -638,51 +704,23 @@ export function exportPbPd2026ToCSV(
 
 export function exportPbPdLspToCSV(
   records: PbPdLspRecord[],
+  columns: SheetColumnDef[],
   label = 'sheet-lsp'
 ): void {
-  const headers = [
-    'NO AGENDA',
-    'NAMA',
-    'ALAMAT',
-    'NO HP',
-    'ASAL MOHON',
-    'TARIF',
-    'DAYA',
-    'JENIS TRANSAKSI',
-    'PAKET SAR',
-    'TOTAL BIAYA',
-    'TGL MOHON',
-    'TGL BAYAR',
-    'STATUS PERMOHONAN',
-    'STATUS PENANGGUHAN',
-    'KATEGORI SLO/LSP',
-    'PENERBIT NIDI',
-    'PENERBIT SLO',
-  ];
-
+  const headers = columns.map((c) => c.fullLabel);
   const esc = (v: string) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+
   const lines = [
     headers.map(esc).join(','),
     ...records.map((r) =>
-      [
-        `'${r.noAgenda}`,
-        r.nama,
-        r.alamat,
-        r.noHp ? `'${r.noHp}` : '',
-        r.asalMohon,
-        r.tarif,
-        r.daya,
-        r.jenisTransaksi,
-        r.paketSar,
-        r.totalBiaya,
-        r.tglMohon,
-        r.tglBayar,
-        r.statusPermohonan,
-        r.statusPenangguhan,
-        r.kategoriSloLsp,
-        r.penerbitNidi,
-        r.penerbitSlo,
-      ]
+      columns
+        .map((col) => {
+          const val = r.cells[col.index] || '';
+          if ((col.index === 0 || col.index === 3 || col.index === 7) && val) {
+            return `'${val}`;
+          }
+          return val;
+        })
         .map(esc)
         .join(',')
     ),
@@ -693,7 +731,7 @@ export function exportPbPdLspToCSV(
   const link = document.createElement('a');
   const safe = label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   link.href = url;
-  link.setAttribute('download', `monitoring-pb-pd-lsp-${safe}.csv`);
+  link.setAttribute('download', `monitoring-pb-pd-lsp-semua-kolom-${safe}.csv`);
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
