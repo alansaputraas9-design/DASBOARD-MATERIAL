@@ -9,11 +9,13 @@ import {
   Sun,
   TrendingUp,
   Users,
+  Wrench,
   Zap,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { fetchBpblPusatData } from '../services/bpblPusatService';
 import { fetchBpblTab } from '../services/bpblSheetService';
+import { fetchPbPdFullDataset } from '../services/pbPdPerluasanService';
 import {
   fetchWarehouseMonthTab,
   WAREHOUSE_MONTH_TABS,
@@ -23,7 +25,8 @@ import { PlnEmblem } from './PlnEmblem';
 export type PortalDestination =
   | { menu: 'warehouse'; section?: string }
   | { menu: 'bpbl' }
-  | { menu: 'bpbl-pusat' };
+  | { menu: 'bpbl-pusat' }
+  | { menu: 'pb-pd' };
 
 interface PortalHomeViewProps {
   darkMode: boolean;
@@ -40,6 +43,8 @@ interface LivePortalStats {
   bpblPusatTotal: number | null;
   bpblPusatKecamatan: number | null;
   bpblPusatDesa: number | null;
+  pbPd2026Total: number | null;
+  pbPdLspTotal: number | null;
 }
 
 export function PortalHomeView({
@@ -58,6 +63,8 @@ export function PortalHomeView({
     bpblPusatTotal: null,
     bpblPusatKecamatan: null,
     bpblPusatDesa: null,
+    pbPd2026Total: null,
+    pbPdLspTotal: null,
   });
 
   useEffect(() => {
@@ -76,7 +83,8 @@ export function PortalHomeView({
         fetchWarehouseMonthTab(oktTab),
         fetchBpblTab('gowa'),
         fetchBpblPusatData(),
-      ]).then(([whRes, bpblRes, pusatRes]) => {
+        fetchPbPdFullDataset(),
+      ]).then(([whRes, bpblRes, pusatRes, pbPdRes]) => {
         if (!active) return;
         const next: LivePortalStats = {
           warehouseItems: null,
@@ -87,6 +95,8 @@ export function PortalHomeView({
           bpblPusatTotal: null,
           bpblPusatKecamatan: null,
           bpblPusatDesa: null,
+          pbPd2026Total: null,
+          pbPdLspTotal: null,
         };
         if (whRes.status === 'fulfilled') {
           const items = whRes.value.items;
@@ -110,6 +120,10 @@ export function PortalHomeView({
           next.bpblPusatDesa = new Set(
             recs.map((r) => `${r.kecamatan}::${r.desaKelurahan}`)
           ).size;
+        }
+        if (pbPdRes.status === 'fulfilled') {
+          next.pbPd2026Total = pbPdRes.value.sheet2026.length;
+          next.pbPdLspTotal = pbPdRes.value.sheetLsp.length;
         }
         setStats(next);
       });
@@ -221,6 +235,18 @@ export function PortalHomeView({
       iconBg: 'bg-teal-600 text-white',
       icon: Users,
       destination: { menu: 'bpbl-pusat' },
+    },
+    {
+      id: 'monitoring-pb-pd',
+      title: 'Monitoring PB/PD & Perluasan',
+      subtitle: 'Dikelompokkan berdasarkan 3 sheet: 2026 (PB/PD), LSP (AP2T/SLO) & Ket.',
+      metricText:
+        stats.pbPd2026Total !== null
+          ? `2026: ${stats.pbPd2026Total} Plg · LSP: ${stats.pbPdLspTotal} · 3 Sheet Live`
+          : 'Sheet 2026 · LSP · Ket.',
+      iconBg: 'bg-blue-600 text-white',
+      icon: Wrench,
+      destination: { menu: 'pb-pd' },
     },
   ];
 

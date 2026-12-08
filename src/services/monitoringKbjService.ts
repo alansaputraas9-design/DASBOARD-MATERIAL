@@ -1,4 +1,4 @@
-import { MONITORING_HARIAN_KBJ_CSV_DATA } from '../data/monitoringHarianKbjCsv';
+const MONITORING_HARIAN_KBJ_CSV_DATA = '';
 import {
   parseDelimitedText,
   parseGoogleSheetUrl,

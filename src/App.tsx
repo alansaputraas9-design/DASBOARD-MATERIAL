@@ -7,17 +7,19 @@ import {
   Moon,
   Sun,
   Users,
+  Wrench,
   X,
   Zap,
 } from 'lucide-react';
 import { Component, ReactNode, useEffect, useState } from 'react';
 import { BpblPusatSection } from './components/BpblPusatSection';
 import { BpblSheetSection } from './components/BpblSheetSection';
+import { PbPdPerluasanSection } from './components/PbPdPerluasanSection';
 import { PlnEmblem } from './components/PlnEmblem';
 import { PortalDestination, PortalHomeView } from './components/PortalHomeView';
 import { WarehouseDashboard } from './components/WarehouseDashboard';
 
-type ActiveView = 'home' | 'warehouse' | 'bpbl' | 'bpbl-pusat';
+type ActiveView = 'home' | 'warehouse' | 'bpbl' | 'bpbl-pusat' | 'pb-pd';
 
 class AppErrorBoundary extends Component<
   { children: ReactNode },
@@ -89,6 +91,9 @@ function DashboardShell() {
     } else if (dest.menu === 'bpbl-pusat') {
       setInitialSection(undefined);
       setActiveView('bpbl-pusat');
+    } else if (dest.menu === 'pb-pd') {
+      setInitialSection(undefined);
+      setActiveView('pb-pd');
     } else {
       setInitialSection(undefined);
       setActiveView('bpbl');
@@ -142,6 +147,12 @@ function DashboardShell() {
       sublabel: 'Anggaran Pusat ULP KBJ',
       icon: Users,
     },
+    {
+      id: 'pb-pd',
+      label: 'PB/PD Perluasan',
+      sublabel: 'Sheet 2026 · LSP · Ket.',
+      icon: Wrench,
+    },
   ];
 
   const activeBreadcrumbLabel =
@@ -149,6 +160,8 @@ function DashboardShell() {
       ? 'Material & Grafik Gudang'
       : activeView === 'bpbl-pusat'
       ? 'BPBL Anggaran Pusat 2026'
+      : activeView === 'pb-pd'
+      ? 'Monitoring PB/PD & Perluasan'
       : 'Data BPBL T.A 2026';
 
   return (
@@ -352,6 +365,10 @@ function DashboardShell() {
           ) : activeView === 'bpbl-pusat' ? (
             <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6">
               <BpblPusatSection />
+            </main>
+          ) : activeView === 'pb-pd' ? (
+            <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6">
+              <PbPdPerluasanSection />
             </main>
           ) : (
             <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6">

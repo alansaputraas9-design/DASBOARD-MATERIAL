@@ -1,0 +1,701 @@
+import {
+  fetchPublicGoogleSheetCsv,
+  parseDelimitedText,
+  parseNumericCell,
+} from './sheetsService';
+
+export const PB_PD_SPREADSHEET_ID = '18uq8OvIzkWZi20tFkYGEtHA9sOLezEmY';
+
+export type PbPdSheetId = '2026' | 'lsp' | 'ket';
+
+export interface PbPdSheetMeta {
+  id: PbPdSheetId;
+  sheetName: string;
+  gid: string;
+  label: string;
+  description: string;
+  editUrl: string;
+}
+
+export const PB_PD_SHEETS: PbPdSheetMeta[] = [
+  {
+    id: '2026',
+    sheetName: '2026',
+    gid: '140481099',
+    label: 'Sheet 2026 (PB/PD & Perluasan)',
+    description:
+      'Data permohonan pasang baru, perubahan daya, survey, gambar teknik, KKP UP3, SPBJ & progres perluasan',
+    editUrl: `https://docs.google.com/spreadsheets/d/${PB_PD_SPREADSHEET_ID}/edit?gid=140481099#gid=140481099`,
+  },
+  {
+    id: 'lsp',
+    sheetName: 'LSP',
+    gid: '396912429',
+    label: 'Sheet LSP (AP2T & SLO)',
+    description:
+      'Monitoring permohonan pasang baru AP2T Online, paket SAR, pembayaran, status LSP & penerbit NIDI/SLO',
+    editUrl: `https://docs.google.com/spreadsheets/d/${PB_PD_SPREADSHEET_ID}/edit?gid=396912429#gid=396912429`,
+  },
+  {
+    id: 'ket',
+    sheetName: 'Ket.',
+    gid: '1185478735',
+    label: 'Sheet Ket. (Keterangan & Libur)',
+    description:
+      'Keterangan tahapan warna status permohonan serta daftar hari libur acuan perhitungan durasi kerja',
+    editUrl: `https://docs.google.com/spreadsheets/d/${PB_PD_SPREADSHEET_ID}/edit?gid=1185478735#gid=1185478735`,
+  },
+];
+
+export interface PbPd2026Record {
+  id: string;
+  no: string;
+  picTelepon: string;
+  namaPelanggan: string;
+  dusun: string;
+  desaKelurahan: string;
+  kecamatan: string;
+  idPelanggan: string;
+  nomorAgenda: string;
+  mutasi: string;
+  tarifSebelum: string;
+  dayaSebelum: string;
+  tarifSesudah: string;
+  dayaSesudah: string;
+  jumlahPlg: number;
+  peruntukan: string;
+  tanggalMohon: string;
+  statusPermohonan: string;
+  tanggalUpdate: string;
+  statusSurvey: string;
+  tanggalSurvey: string;
+  statusGambar: string;
+  linkGambar: string;
+  tanggalBayar: string;
+  durasiKalender: string;
+  durasiKerja: string;
+  statusSuratAms: string;
+  nomorSuratKkp: string;
+  tanggalSuratKkp: string;
+  statusPersetujuanUp3: string;
+  progressPerluasan: string;
+  nomorSpbj: string;
+  tanggalSpbj: string;
+  vendorTiang: string;
+  jumlahTiangJtm: number;
+  jumlahTiangJtr: number;
+  izinLahan: string;
+  progressTiang: string;
+  vendorJaringan: string;
+  jumlahJtmMeter: number;
+  kapasitasTrafoKva: number;
+  jumlahJtrMeter: number;
+  progresTotalPct: string;
+  tanggalPasang: string;
+  petugasPasang: string;
+  ketGambar: string;
+  solusi: string;
+}
+
+export interface PbPdLspRecord {
+  id: string;
+  noAgenda: string;
+  noRegister: string;
+  tglMohon: string;
+  idPel: string;
+  nama: string;
+  alamat: string;
+  noHp: string;
+  asalMohon: string;
+  tarif: string;
+  daya: string;
+  jenisTransaksi: string;
+  paketSar: string;
+  totalBiaya: string;
+  tglBayar: string;
+  durasiHariKerja: string;
+  durasiHariKalender: string;
+  statusPenangguhan: string;
+  statusPermohonan: string;
+  tglUpdate: string;
+  tglPk: string;
+  tglNyala: string;
+  tglPeremajaan: string;
+  paketSlo: string;
+  penerbitNidi: string;
+  penerbitSlo: string;
+  kategoriSloLsp: string;
+}
+
+export interface PbPdKetNote {
+  id: string;
+  urutan: number;
+  keterangan: string;
+}
+
+export interface PbPdHolidayItem {
+  id: string;
+  deskripsi: string;
+  tanggal: string;
+}
+
+export interface PbPdFullDataset {
+  title: string;
+  fetchedAt: Date;
+  sheet2026: PbPd2026Record[];
+  sheetLsp: PbPdLspRecord[];
+  sheetKetNotes: PbPdKetNote[];
+  sheetKetHolidays: PbPdHolidayItem[];
+}
+
+export type PbPd2026GroupBy =
+  | 'statusPermohonan'
+  | 'mutasi'
+  | 'kecamatan'
+  | 'statusSuratAms'
+  | 'progressPerluasan'
+  | 'vendorJaringan'
+  | 'dayaSesudah';
+
+export type PbPdLspGroupBy =
+  | 'kategoriSloLsp'
+  | 'paketSar'
+  | 'daya'
+  | 'statusBayar'
+  | 'statusPermohonan';
+
+export interface PbPdGroupBucket<T> {
+  key: string;
+  label: string;
+  count: number;
+  percentage: number;
+  subBreakdown: Array<{ label: string; count: number }>;
+  records: T[];
+}
+
+function cleanCell(raw: string | undefined): string {
+  if (!raw) return '';
+  return raw.trim().replace(/^'+/, '').replace(/\s+/g, ' ').trim();
+}
+
+function cleanDash(raw: string | undefined): string {
+  const val = cleanCell(raw);
+  if (!val || val === '-') return '';
+  return val;
+}
+
+export function parsePbPd2026Csv(csvText: string): PbPd2026Record[] {
+  const rows = parseDelimitedText(csvText);
+  if (rows.length === 0) return [];
+
+  let dataStartIdx = 8;
+  for (let i = 0; i < Math.min(12, rows.length); i++) {
+    const first = cleanCell(rows[i][0]);
+    const third = cleanCell(rows[i][2]);
+    if (
+      first === '1' &&
+      third.length > 0 &&
+      !/^\d+$/.test(third) &&
+      !third.toUpperCase().includes('NAMA PELANGGAN')
+    ) {
+      dataStartIdx = i;
+      break;
+    }
+  }
+
+  const records: PbPd2026Record[] = [];
+  for (let i = dataStartIdx; i < rows.length; i++) {
+    const row = rows[i];
+    const no = cleanCell(row[0]);
+    const namaPelanggan = cleanCell(row[2]);
+    const nomorAgenda = cleanCell(row[7]);
+
+    if (!namaPelanggan && !nomorAgenda) continue;
+    if (no === '1' && namaPelanggan === '3' && nomorAgenda === '8') continue;
+    if (namaPelanggan.toUpperCase() === 'TOTAL' || no.toUpperCase() === 'TOTAL') {
+      continue;
+    }
+
+    records.push({
+      id: `2026-${i}-${no || records.length + 1}`,
+      no: no || String(records.length + 1),
+      picTelepon: cleanCell(row[1]),
+      namaPelanggan: namaPelanggan || '—',
+      dusun: cleanCell(row[3]),
+      desaKelurahan: cleanCell(row[4]),
+      kecamatan: cleanCell(row[5]) || 'Belum Terisi',
+      idPelanggan: cleanDash(row[6]),
+      nomorAgenda: cleanDash(row[7]),
+      mutasi: cleanCell(row[8]) || 'Belum Terisi',
+      tarifSebelum: cleanDash(row[9]),
+      dayaSebelum: cleanDash(row[10]),
+      tarifSesudah: cleanDash(row[11]),
+      dayaSesudah: cleanDash(row[12]),
+      jumlahPlg: parseNumericCell(row[13]) || 1,
+      peruntukan: cleanCell(row[14]),
+      tanggalMohon: cleanDash(row[15]),
+      statusPermohonan: cleanCell(row[16]) || 'Belum Terisi',
+      tanggalUpdate: cleanDash(row[17]),
+      statusSurvey: cleanCell(row[18]) || 'Belum Diisi',
+      tanggalSurvey: cleanDash(row[19]),
+      statusGambar: cleanCell(row[20]) || 'Belum Diisi',
+      linkGambar: cleanCell(row[21]),
+      tanggalBayar: cleanDash(row[22]),
+      durasiKalender: cleanDash(row[23]),
+      durasiKerja: cleanDash(row[24]),
+      statusSuratAms: cleanCell(row[25]) || 'Belum Ada Surat',
+      nomorSuratKkp: cleanDash(row[26]),
+      tanggalSuratKkp: cleanDash(row[27]),
+      statusPersetujuanUp3: cleanCell(row[28]) || 'Belum Disetujui',
+      progressPerluasan: cleanCell(row[33]) || 'Belum Diisi',
+      nomorSpbj: cleanDash(row[34]),
+      tanggalSpbj: cleanDash(row[35]),
+      vendorTiang: cleanDash(row[36]),
+      jumlahTiangJtm: parseNumericCell(row[37]),
+      jumlahTiangJtr: parseNumericCell(row[38]),
+      izinLahan: cleanCell(row[39]),
+      progressTiang: cleanCell(row[40]),
+      vendorJaringan: cleanCell(row[42]) || 'Belum Ditunjuk',
+      jumlahJtmMeter: parseNumericCell(row[43]),
+      kapasitasTrafoKva: parseNumericCell(row[46]),
+      jumlahJtrMeter: parseNumericCell(row[52]),
+      progresTotalPct: cleanCell(row[55]),
+      tanggalPasang: cleanDash(row[58]),
+      petugasPasang: cleanDash(row[59]),
+      ketGambar: cleanCell(row[60]),
+      solusi: cleanCell(row[61]),
+    });
+  }
+
+  return records;
+}
+
+function classifyLspSloStatus(
+  penerbitSlo: string,
+  penerbitNidi: string,
+  tglBayar: string
+): string {
+  const upperSlo = penerbitSlo.toUpperCase();
+  if (upperSlo.includes('BATAL')) return 'Batal LSP';
+  if (upperSlo.includes('SLO BELUM TERBIT')) return 'SLO Belum Terbit';
+  if (penerbitSlo || penerbitNidi) return 'Penerbit NIDI / SLO Terdaftar';
+  if (tglBayar) return 'Sudah Bayar (Menunggu NIDI/SLO)';
+  return 'Belum Bayar / Menunggu Proses';
+}
+
+export function parsePbPdLspCsv(csvText: string): PbPdLspRecord[] {
+  const rows = parseDelimitedText(csvText);
+  if (rows.length === 0) return [];
+
+  let headerIdx = 0;
+  for (let i = 0; i < Math.min(5, rows.length); i++) {
+    const joined = rows[i].join(' ').toUpperCase();
+    if (joined.includes('NO AGENDA') && joined.includes('NAMA')) {
+      headerIdx = i;
+      break;
+    }
+  }
+
+  const records: PbPdLspRecord[] = [];
+  for (let i = headerIdx + 1; i < rows.length; i++) {
+    const r = rows[i];
+    const noAgenda = cleanCell(r[0]);
+    const nama = cleanCell(r[4]);
+    if (!noAgenda && !nama) continue;
+
+    const tglBayar = cleanDash(r[18]);
+    const penerbitNidi = cleanCell(r[44]);
+    const penerbitSlo = cleanCell(r[45]);
+
+    records.push({
+      id: `lsp-${i}-${noAgenda || records.length + 1}`,
+      noAgenda: noAgenda || '—',
+      noRegister: cleanDash(r[1]),
+      tglMohon: cleanDash(r[2]),
+      idPel: cleanDash(r[3]),
+      nama: nama || '—',
+      alamat: cleanCell(r[5]),
+      noHp: cleanDash(r[7]) || cleanDash(r[6]),
+      asalMohon: cleanCell(r[8]),
+      tarif: cleanDash(r[13]),
+      daya: cleanDash(r[14]),
+      jenisTransaksi: cleanCell(r[15]),
+      paketSar: cleanCell(r[16]) || 'Belum Terisi',
+      totalBiaya: cleanDash(r[17]),
+      tglBayar,
+      durasiHariKerja: cleanDash(r[19]),
+      durasiHariKalender: cleanDash(r[20]),
+      statusPenangguhan: cleanCell(r[25]),
+      statusPermohonan: cleanCell(r[33]) || 'Belum Terisi',
+      tglUpdate: cleanDash(r[34]),
+      tglPk: cleanDash(r[35]),
+      tglNyala: cleanDash(r[36]),
+      tglPeremajaan: cleanDash(r[37]),
+      paketSlo: cleanCell(r[42]),
+      penerbitNidi,
+      penerbitSlo,
+      kategoriSloLsp: classifyLspSloStatus(penerbitSlo, penerbitNidi, tglBayar),
+    });
+  }
+
+  return records;
+}
+
+export function parsePbPdKetCsv(csvText: string): {
+  notes: PbPdKetNote[];
+  holidays: PbPdHolidayItem[];
+} {
+  const rows = parseDelimitedText(csvText);
+  const notes: PbPdKetNote[] = [];
+  const holidays: PbPdHolidayItem[] = [];
+
+  for (let i = 0; i < rows.length; i++) {
+    const cells = rows[i].map(cleanCell).filter(Boolean);
+    if (cells.length === 0) continue;
+
+    const first = cells[0];
+    if (first.toLowerCase() === 'keterangan') continue;
+
+    if (cells.length >= 2 && /^\d{2}\/\d{2}\/\d{4}$/.test(cells[cells.length - 1])) {
+      holidays.push({
+        id: `ket-hol-${i}`,
+        deskripsi: cells[0],
+        tanggal: cells[cells.length - 1],
+      });
+    } else if (
+      first.includes(':') &&
+      cells.length === 1 &&
+      /\b(januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember)\b/i.test(
+        first
+      )
+    ) {
+      holidays.push({
+        id: `ket-hol-${i}`,
+        deskripsi: first,
+        tanggal: '—',
+      });
+    } else {
+      notes.push({
+        id: `ket-note-${i}`,
+        urutan: notes.length + 1,
+        keterangan: cells.join(' — '),
+      });
+    }
+  }
+
+  return { notes, holidays };
+}
+
+export async function fetchPbPdFullDataset(): Promise<PbPdFullDataset> {
+  const [meta2026, metaLsp, metaKet] = PB_PD_SHEETS;
+  const [csv2026, csvLsp, csvKet] = await Promise.all([
+    fetchPublicGoogleSheetCsv(PB_PD_SPREADSHEET_ID, meta2026.gid, 'PB/PD Sheet 2026'),
+    fetchPublicGoogleSheetCsv(PB_PD_SPREADSHEET_ID, metaLsp.gid, 'PB/PD Sheet LSP'),
+    fetchPublicGoogleSheetCsv(PB_PD_SPREADSHEET_ID, metaKet.gid, 'PB/PD Sheet Ket.'),
+  ]);
+
+  const parsedKet = parsePbPdKetCsv(csvKet);
+
+  return {
+    title: 'Monitoring PB PD Perluasan & Potensial ULP Kalebajeng (3 Sheet Live)',
+    fetchedAt: new Date(),
+    sheet2026: parsePbPd2026Csv(csv2026),
+    sheetLsp: parsePbPdLspCsv(csvLsp),
+    sheetKetNotes: parsedKet.notes,
+    sheetKetHolidays: parsedKet.holidays,
+  };
+}
+
+export function groupPbPd2026Records(
+  records: PbPd2026Record[],
+  groupBy: PbPd2026GroupBy
+): PbPdGroupBucket<PbPd2026Record>[] {
+  const total = records.length;
+  const map = new Map<
+    string,
+    { label: string; records: PbPd2026Record[]; sub: Map<string, number> }
+  >();
+
+  for (const r of records) {
+    let label = '';
+    let subVal = '';
+    switch (groupBy) {
+      case 'statusPermohonan':
+        label = r.statusPermohonan || 'Belum Terisi';
+        subVal = r.mutasi;
+        break;
+      case 'mutasi':
+        label = r.mutasi || 'Belum Terisi';
+        subVal = r.statusPermohonan;
+        break;
+      case 'kecamatan':
+        label = r.kecamatan || 'Belum Terisi';
+        subVal = r.statusPermohonan;
+        break;
+      case 'statusSuratAms':
+        label = r.statusSuratAms || 'Belum Ada Surat';
+        subVal = r.statusPermohonan;
+        break;
+      case 'progressPerluasan':
+        label = r.progressPerluasan || 'Belum Diisi';
+        subVal = r.vendorJaringan !== 'Belum Ditunjuk' ? r.vendorJaringan : r.statusPermohonan;
+        break;
+      case 'vendorJaringan':
+        label = r.vendorJaringan || 'Belum Ditunjuk';
+        subVal = r.progressPerluasan;
+        break;
+      case 'dayaSesudah':
+        label = r.dayaSesudah ? `${r.dayaSesudah} VA` : 'Belum Terisi';
+        subVal = r.mutasi;
+        break;
+    }
+
+    const entry = map.get(label) || {
+      label,
+      records: [],
+      sub: new Map<string, number>(),
+    };
+    entry.records.push(r);
+    if (subVal) {
+      entry.sub.set(subVal, (entry.sub.get(subVal) || 0) + 1);
+    }
+    map.set(label, entry);
+  }
+
+  return Array.from(map.entries())
+    .map(([key, entry]) => ({
+      key,
+      label: entry.label,
+      count: entry.records.length,
+      percentage: total > 0 ? (entry.records.length / total) * 100 : 0,
+      subBreakdown: Array.from(entry.sub.entries())
+        .sort((a, b) => b[1] - a[1])
+        .map(([subLabel, count]) => ({ label: subLabel, count })),
+      records: entry.records,
+    }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'id-ID'));
+}
+
+export function groupPbPdLspRecords(
+  records: PbPdLspRecord[],
+  groupBy: PbPdLspGroupBy
+): PbPdGroupBucket<PbPdLspRecord>[] {
+  const total = records.length;
+  const map = new Map<
+    string,
+    { label: string; records: PbPdLspRecord[]; sub: Map<string, number> }
+  >();
+
+  for (const r of records) {
+    let label = '';
+    let subVal = '';
+    switch (groupBy) {
+      case 'kategoriSloLsp':
+        label = r.kategoriSloLsp;
+        subVal = r.paketSar;
+        break;
+      case 'paketSar':
+        label = r.paketSar || 'Belum Terisi';
+        subVal = r.kategoriSloLsp;
+        break;
+      case 'daya':
+        label = r.daya ? `${r.daya} VA` : 'Belum Terisi';
+        subVal = r.paketSar;
+        break;
+      case 'statusBayar':
+        label = r.tglBayar ? 'Sudah Bayar' : 'Belum Bayar';
+        subVal = r.kategoriSloLsp;
+        break;
+      case 'statusPermohonan':
+        label = r.statusPermohonan || 'Belum Terisi';
+        subVal = r.kategoriSloLsp;
+        break;
+    }
+
+    const entry = map.get(label) || {
+      label,
+      records: [],
+      sub: new Map<string, number>(),
+    };
+    entry.records.push(r);
+    if (subVal) {
+      entry.sub.set(subVal, (entry.sub.get(subVal) || 0) + 1);
+    }
+    map.set(label, entry);
+  }
+
+  return Array.from(map.entries())
+    .map(([key, entry]) => ({
+      key,
+      label: entry.label,
+      count: entry.records.length,
+      percentage: total > 0 ? (entry.records.length / total) * 100 : 0,
+      subBreakdown: Array.from(entry.sub.entries())
+        .sort((a, b) => b[1] - a[1])
+        .map(([subLabel, count]) => ({ label: subLabel, count })),
+      records: entry.records,
+    }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'id-ID'));
+}
+
+export function exportPbPd2026ToCSV(
+  records: PbPd2026Record[],
+  label = 'sheet-2026'
+): void {
+  const headers = [
+    'NO',
+    'PIC & TELEPON',
+    'NAMA PELANGGAN',
+    'DUSUN',
+    'DESA/KELURAHAN',
+    'KECAMATAN',
+    'ID PELANGGAN',
+    'NOMOR AGENDA',
+    'MUTASI',
+    'TARIF SEBELUM',
+    'DAYA SEBELUM',
+    'TARIF SESUDAH',
+    'DAYA SESUDAH',
+    'PERUNTUKAN',
+    'TANGGAL MOHON',
+    'STATUS PERMOHONAN',
+    'TANGGAL BAYAR',
+    'DURASI KALENDER',
+    'DURASI KERJA',
+    'STATUS SURVEY',
+    'STATUS GAMBAR',
+    'LINK GAMBAR',
+    'STATUS SURAT AMS',
+    'PERSETUJUAN UP3',
+    'PROGRESS PERLUASAN',
+    'NOMOR SPBJ',
+    'VENDOR JARINGAN',
+    'TIANG JTM',
+    'TIANG JTR',
+    'JTM (M)',
+    'TRAFO (KVA)',
+    'JTR (M)',
+    'KET GAMBAR',
+    'SOLUSI',
+  ];
+
+  const esc = (v: string | number) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = [
+    headers.map(esc).join(','),
+    ...records.map((r) =>
+      [
+        r.no,
+        r.picTelepon,
+        r.namaPelanggan,
+        r.dusun,
+        r.desaKelurahan,
+        r.kecamatan,
+        r.idPelanggan ? `'${r.idPelanggan}` : '',
+        r.nomorAgenda ? `'${r.nomorAgenda}` : '',
+        r.mutasi,
+        r.tarifSebelum,
+        r.dayaSebelum,
+        r.tarifSesudah,
+        r.dayaSesudah,
+        r.peruntukan,
+        r.tanggalMohon,
+        r.statusPermohonan,
+        r.tanggalBayar,
+        r.durasiKalender,
+        r.durasiKerja,
+        r.statusSurvey,
+        r.statusGambar,
+        r.linkGambar,
+        r.statusSuratAms,
+        r.statusPersetujuanUp3,
+        r.progressPerluasan,
+        r.nomorSpbj,
+        r.vendorJaringan,
+        r.jumlahTiangJtm,
+        r.jumlahTiangJtr,
+        r.jumlahJtmMeter,
+        r.kapasitasTrafoKva,
+        r.jumlahJtrMeter,
+        r.ketGambar,
+        r.solusi,
+      ]
+        .map(esc)
+        .join(',')
+    ),
+  ];
+
+  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  const safe = label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  link.href = url;
+  link.setAttribute('download', `monitoring-pb-pd-2026-${safe}.csv`);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+export function exportPbPdLspToCSV(
+  records: PbPdLspRecord[],
+  label = 'sheet-lsp'
+): void {
+  const headers = [
+    'NO AGENDA',
+    'NAMA',
+    'ALAMAT',
+    'NO HP',
+    'ASAL MOHON',
+    'TARIF',
+    'DAYA',
+    'JENIS TRANSAKSI',
+    'PAKET SAR',
+    'TOTAL BIAYA',
+    'TGL MOHON',
+    'TGL BAYAR',
+    'STATUS PERMOHONAN',
+    'STATUS PENANGGUHAN',
+    'KATEGORI SLO/LSP',
+    'PENERBIT NIDI',
+    'PENERBIT SLO',
+  ];
+
+  const esc = (v: string) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = [
+    headers.map(esc).join(','),
+    ...records.map((r) =>
+      [
+        `'${r.noAgenda}`,
+        r.nama,
+        r.alamat,
+        r.noHp ? `'${r.noHp}` : '',
+        r.asalMohon,
+        r.tarif,
+        r.daya,
+        r.jenisTransaksi,
+        r.paketSar,
+        r.totalBiaya,
+        r.tglMohon,
+        r.tglBayar,
+        r.statusPermohonan,
+        r.statusPenangguhan,
+        r.kategoriSloLsp,
+        r.penerbitNidi,
+        r.penerbitSlo,
+      ]
+        .map(esc)
+        .join(',')
+    ),
+  ];
+
+  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  const safe = label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  link.href = url;
+  link.setAttribute('download', `monitoring-pb-pd-lsp-${safe}.csv`);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
