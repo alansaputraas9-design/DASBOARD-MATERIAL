@@ -540,25 +540,6 @@ export function PortalHomeView({ onNavigate }: PortalHomeViewProps) {
           </strong>{' '}
           · UP3 Makassar Selatan · UID Sulselrabar
         </div>
-
-        <a
-          href="https://www.netlify.com"
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="Powered by Netlify"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#132229] hover:bg-[#1a2f38] text-white border border-white/15 shadow-md text-xs transition-colors whitespace-nowrap shrink-0 ml-auto"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            className="w-4 h-4 shrink-0 fill-current text-white"
-            aria-hidden="true"
-          >
-            <path d="M5.2 12L3 9.8L5.2 7.6L7.4 9.8L5.2 12ZM8.8 11.1H15.6L18.2 12L15.6 12.9H8.8V11.1ZM12.8 4.2L15 6.4L11.2 10.2L9 8L12.8 4.2ZM12.8 19.8L9 16L11.2 13.8L15 17.6L12.8 19.8Z" />
-          </svg>
-          <span className="font-medium text-slate-300">
-            Powered by <strong className="font-bold text-white">Netlify</strong>
-          </span>
-        </a>
       </footer>
     </div>
   );
