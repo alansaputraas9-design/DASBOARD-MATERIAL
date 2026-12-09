@@ -41,6 +41,8 @@ interface LivePortalStats {
   bpblPusatTotal: number | null;
   bpblPusatKecamatan: number | null;
   bpblPusatDesa: number | null;
+  bpblPusatPengesahan: number | null;
+  bpblPusatAgenda: number | null;
   pbPd2026Total: number | null;
   pbPdLspTotal: number | null;
 }
@@ -61,6 +63,8 @@ export function PortalHomeView({
     bpblPusatTotal: null,
     bpblPusatKecamatan: null,
     bpblPusatDesa: null,
+    bpblPusatPengesahan: null,
+    bpblPusatAgenda: null,
     pbPd2026Total: null,
     pbPdLspTotal: null,
   });
@@ -93,6 +97,8 @@ export function PortalHomeView({
           bpblPusatTotal: null,
           bpblPusatKecamatan: null,
           bpblPusatDesa: null,
+          bpblPusatPengesahan: null,
+          bpblPusatAgenda: null,
           pbPd2026Total: null,
           pbPdLspTotal: null,
         };
@@ -118,6 +124,8 @@ export function PortalHomeView({
           next.bpblPusatDesa = new Set(
             recs.map((r) => `${r.kecamatan}::${r.desaKelurahan}`)
           ).size;
+          next.bpblPusatPengesahan = recs.filter((r) => Boolean(r.pengesahanMulp)).length;
+          next.bpblPusatAgenda = recs.filter((r) => Boolean(r.noAgenda)).length;
         }
         if (pbPdRes.status === 'fulfilled') {
           next.pbPd2026Total = pbPdRes.value.sheet2026.length;
@@ -204,10 +212,10 @@ export function PortalHomeView({
     {
       id: 'data-bpbl-pusat',
       title: 'BPBL Anggaran Pusat 2026',
-      subtitle: 'Rekap & pengelompokan pelanggan BPBL ULP Kalebajeng per kecamatan, desa & sumber data',
+      subtitle: 'Seluruh 22 kolom data BPBL ULP Kalebajeng (Instalasi, Pengesahan MULP, No Agenda & Flagging UID)',
       metricText:
         stats.bpblPusatTotal !== null
-          ? `${stats.bpblPusatTotal} Pelanggan · ${stats.bpblPusatKecamatan} Kec · ${stats.bpblPusatDesa} Desa`
+          ? `${stats.bpblPusatTotal} Plg · ${stats.bpblPusatPengesahan} MULP · ${stats.bpblPusatAgenda} Agenda`
           : 'BPBL ULP KBJ · gid=0',
       iconBg: 'bg-teal-600 text-white',
       icon: Users,

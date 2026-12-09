@@ -1,17 +1,19 @@
 import {
   AlertCircle,
-  Building2,
   Camera,
+  CheckCircle2,
   Download,
   ExternalLink,
+  FileCheck2,
   FileSpreadsheet,
+  Flag,
   FolderKanban,
-  Layers,
   MapPin,
   RefreshCw,
   RotateCcw,
   Search,
   Users,
+  Wrench,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -46,14 +48,29 @@ const GROUP_MODES: Array<{
     description: 'Pengelompokan per dusun, jalan, atau lorong alamat',
   },
   {
-    id: 'sumberData',
-    label: 'Sumber Data',
-    description: 'Pengelompokan kategori usulan (INTI / lainnya)',
+    id: 'pemasangan',
+    label: 'Pemasangan Instalasi',
+    description: 'Status pada kolom PEMASANGAN INSTALASI',
   },
   {
-    id: 'kabupaten',
-    label: 'Kabupaten / Kota',
-    description: 'Pengelompokan nilai kolom KABUPATENKOTA pada sheet',
+    id: 'pengesahanMulp',
+    label: 'Pengesahan MULP',
+    description: 'Status persetujuan pada kolom PENGESAHAN MULP',
+  },
+  {
+    id: 'noAgenda',
+    label: 'No Agenda',
+    description: 'Status penerbitan nomor agenda pada kolom NO AGENDA',
+  },
+  {
+    id: 'flaggingUid',
+    label: 'Flagging UID',
+    description: 'Status pada kolom FLAGGING UID',
+  },
+  {
+    id: 'dokumentasi',
+    label: 'Dokumentasi',
+    description: 'Status kelengkapan kolom DOKUMENTASI PEMASANGAN INSTALASI',
   },
   {
     id: 'unitPln',
@@ -61,9 +78,9 @@ const GROUP_MODES: Array<{
     description: 'Pengelompokan UIW/UID, UP3 & ULP penanggung jawab',
   },
   {
-    id: 'dokumentasi',
-    label: 'Dokumentasi',
-    description: 'Status kelengkapan kolom Dokumentasi Pemasangan Instalasi',
+    id: 'kabupaten',
+    label: 'Kabupaten / Kota',
+    description: 'Pengelompokan nilai kolom KABUPATENKOTA pada sheet',
   },
 ];
 
@@ -84,6 +101,22 @@ function isHttpUrl(value: string): boolean {
   return value.startsWith('http://') || value.startsWith('https://');
 }
 
+function normalizeHeader(h: string): string {
+  return h.toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+const MONO_HEADERS = new Set([
+  'NO',
+  'KDKEC',
+  'KDKEL',
+  'NIK',
+  'NOMORKK',
+  'UIWUID',
+  'UP3',
+  'ULP',
+  'NOAGENDA',
+]);
+
 export function BpblPusatSection() {
   const [dataset, setDataset] = useState<BpblPusatDataset | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -95,8 +128,9 @@ export function BpblPusatSection() {
   const [searchQuery, setSearchQuery] = useState('');
   const [kecamatanFilter, setKecamatanFilter] = useState<string>('ALL');
   const [desaFilter, setDesaFilter] = useState<string>('ALL');
-  const [sumberFilter, setSumberFilter] = useState<string>('ALL');
-  const [kabupatenFilter, setKabupatenFilter] = useState<string>('ALL');
+  const [pemasanganFilter, setPemasanganFilter] = useState<string>('ALL');
+  const [pengesahanFilter, setPengesahanFilter] = useState<string>('ALL');
+  const [agendaFilter, setAgendaFilter] = useState<'ALL' | 'TERBIT' | 'BELUM'>('ALL');
 
   const loadData = useCallback(async (silent = false) => {
     if (!silent) {
@@ -138,6 +172,7 @@ export function BpblPusatSection() {
     };
   }, [loadData]);
 
+  const headers = useMemo(() => dataset?.headers || [], [dataset]);
   const records = useMemo(() => dataset?.records || [], [dataset]);
 
   const handleChangeGroupBy = (mode: BpblPusatGroupBy) => {
@@ -148,8 +183,11 @@ export function BpblPusatSection() {
   const summary = useMemo(() => {
     const kecamatanSet = new Set<string>();
     const desaSet = new Set<string>();
-    const alamatSet = new Set<string>();
-    const sumberMap = new Map<string, number>();
+    let sudahPasangCount = 0;
+    let belumPasangCount = 0;
+    let pengesahanSudahCount = 0;
+    let noAgendaCount = 0;
+    let flaggingCount = 0;
     let dokumentasiCount = 0;
 
     for (const r of records) {
@@ -159,27 +197,36 @@ export function BpblPusatSection() {
       if (r.desaKelurahan && r.desaKelurahan !== 'Tidak Tercantum') {
         desaSet.add(`${r.kecamatan}::${r.desaKelurahan}`);
       }
-      if (r.alamat && r.alamat !== '—') {
-        alamatSet.add(`${r.desaKelurahan}::${r.alamat}`);
+      const installUpper = r.pemasanganInstalasi.toUpperCase();
+      if (installUpper.includes('SUDAH')) {
+        sudahPasangCount += 1;
+      } else {
+        belumPasangCount += 1;
       }
-      const s = r.sumberData || 'Belum Terisi';
-      sumberMap.set(s, (sumberMap.get(s) || 0) + 1);
-      if (r.dokumentasiInstalasi) dokumentasiCount += 1;
+      if (r.pengesahanMulp) {
+        pengesahanSudahCount += 1;
+      }
+      if (r.noAgenda) {
+        noAgendaCount += 1;
+      }
+      if (r.flaggingUid) {
+        flaggingCount += 1;
+      }
+      if (r.dokumentasiInstalasi) {
+        dokumentasiCount += 1;
+      }
     }
-
-    const sumberSummary = Array.from(sumberMap.entries())
-      .sort((a, b) => b[1] - a[1])
-      .map(([k, v]) => `${v} ${k}`)
-      .join(' · ');
 
     return {
       total: records.length,
       kecamatanCount: kecamatanSet.size,
-      kecamatanList: Array.from(kecamatanSet).sort(),
       desaCount: desaSet.size,
-      alamatCount: alamatSet.size,
+      sudahPasangCount,
+      belumPasangCount,
+      pengesahanSudahCount,
+      noAgendaCount,
+      flaggingCount,
       dokumentasiCount,
-      sumberSummary: sumberSummary || 'Menunggu data',
     };
   }, [records]);
 
@@ -212,16 +259,16 @@ export function BpblPusatSection() {
     );
   }, [records, kecamatanFilter]);
 
-  const sumberOptions = useMemo(() => {
-    return Array.from(new Set(records.map((r) => r.sumberData))).sort((a, b) =>
-      a.localeCompare(b, 'id-ID')
+  const pemasanganOptions = useMemo(() => {
+    return Array.from(new Set(records.map((r) => r.pemasanganInstalasi))).sort(
+      (a, b) => a.localeCompare(b, 'id-ID')
     );
   }, [records]);
 
-  const kabupatenOptions = useMemo(() => {
-    return Array.from(new Set(records.map((r) => r.kabupatenKota))).sort((a, b) =>
-      a.localeCompare(b, 'id-ID')
-    );
+  const pengesahanOptions = useMemo(() => {
+    return Array.from(
+      new Set(records.map((r) => r.pengesahanMulp || 'Belum Disahkan'))
+    ).sort((a, b) => a.localeCompare(b, 'id-ID'));
   }, [records]);
 
   const filteredRecords = useMemo<BpblPusatRecord[]>(() => {
@@ -235,26 +282,25 @@ export function BpblPusatSection() {
       if (desaFilter !== 'ALL' && r.desaKelurahan !== desaFilter) {
         return false;
       }
-      if (sumberFilter !== 'ALL' && r.sumberData !== sumberFilter) {
+      if (
+        pemasanganFilter !== 'ALL' &&
+        r.pemasanganInstalasi !== pemasanganFilter
+      ) {
         return false;
       }
-      if (kabupatenFilter !== 'ALL' && r.kabupatenKota !== kabupatenFilter) {
+      const pengesahanVal = r.pengesahanMulp || 'Belum Disahkan';
+      if (pengesahanFilter !== 'ALL' && pengesahanVal !== pengesahanFilter) {
+        return false;
+      }
+      if (agendaFilter === 'TERBIT' && !r.noAgenda) {
+        return false;
+      }
+      if (agendaFilter === 'BELUM' && r.noAgenda) {
         return false;
       }
 
       if (!q) return true;
-      return (
-        r.no.toLowerCase().includes(q) ||
-        r.namaPelanggan.toLowerCase().includes(q) ||
-        r.namaKk.toLowerCase().includes(q) ||
-        r.nik.toLowerCase().includes(q) ||
-        r.nomorKk.toLowerCase().includes(q) ||
-        r.kecamatan.toLowerCase().includes(q) ||
-        r.desaKelurahan.toLowerCase().includes(q) ||
-        r.alamat.toLowerCase().includes(q) ||
-        r.kabupatenKota.toLowerCase().includes(q) ||
-        r.sumberData.toLowerCase().includes(q)
-      );
+      return r.cells.some((c) => c.toLowerCase().includes(q));
     });
   }, [
     selectedGroup,
@@ -262,8 +308,9 @@ export function BpblPusatSection() {
     searchQuery,
     kecamatanFilter,
     desaFilter,
-    sumberFilter,
-    kabupatenFilter,
+    pemasanganFilter,
+    pengesahanFilter,
+    agendaFilter,
   ]);
 
   const donutSegments = useMemo(() => {
@@ -302,16 +349,18 @@ export function BpblPusatSection() {
     Boolean(searchQuery.trim()) ||
     kecamatanFilter !== 'ALL' ||
     desaFilter !== 'ALL' ||
-    sumberFilter !== 'ALL' ||
-    kabupatenFilter !== 'ALL';
+    pemasanganFilter !== 'ALL' ||
+    pengesahanFilter !== 'ALL' ||
+    agendaFilter !== 'ALL';
 
   const resetAllFilters = () => {
     setSelectedGroupKey(null);
     setSearchQuery('');
     setKecamatanFilter('ALL');
     setDesaFilter('ALL');
-    setSumberFilter('ALL');
-    setKabupatenFilter('ALL');
+    setPemasanganFilter('ALL');
+    setPengesahanFilter('ALL');
+    setAgendaFilter('ALL');
   };
 
   return (
@@ -330,11 +379,14 @@ export function BpblPusatSection() {
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 break-words">
               {dataset?.title || 'Memuat data dari spreadsheet terlampir...'}
               {dataset
-                ? ` · Disinkronkan ${dataset.fetchedAt.toLocaleTimeString('id-ID', {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    second: '2-digit',
-                  })}`
+                ? ` · ${headers.length} kolom aktif · Disinkronkan ${dataset.fetchedAt.toLocaleTimeString(
+                    'id-ID',
+                    {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                      second: '2-digit',
+                    }
+                  )}`
                 : ''}
             </p>
           </div>
@@ -366,6 +418,7 @@ export function BpblPusatSection() {
                 onClick={() =>
                   exportBpblPusatToCSV(
                     filteredRecords,
+                    headers,
                     selectedGroup ? selectedGroup.label : activeGroupMeta.id
                   )
                 }
@@ -389,8 +442,8 @@ export function BpblPusatSection() {
       {loading && !dataset ? (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-3">
           <div className="h-5 w-64 bg-slate-100 dark:bg-slate-800 rounded" />
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-            {Array.from({ length: 5 }).map((_, i) => (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            {Array.from({ length: 6 }).map((_, i) => (
               <div
                 key={i}
                 className="h-20 bg-slate-100 dark:bg-slate-800 rounded-lg"
@@ -404,7 +457,7 @@ export function BpblPusatSection() {
       ) : (
         <>
           {/* Summary KPI Strip */}
-          <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs">
               <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 uppercase flex items-center gap-1">
                 <Users className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
@@ -414,56 +467,82 @@ export function BpblPusatSection() {
                 {summary.total}
               </div>
               <div className="mt-1 text-[11px] text-slate-600 dark:text-slate-400 font-mono truncate">
-                Sumber: {summary.sumberSummary}
+                {summary.kecamatanCount} Kec · {summary.desaCount} Desa
               </div>
             </div>
 
-            <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-cyan-200 dark:border-cyan-800/80 shadow-2xs">
-              <div className="text-[11px] font-medium text-cyan-800 dark:text-cyan-400 uppercase flex items-center gap-1">
-                <MapPin className="w-3.5 h-3.5" />
-                <span>Kecamatan</span>
+            <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800/80 shadow-2xs">
+              <div className="text-[11px] font-medium text-amber-800 dark:text-amber-400 uppercase flex items-center gap-1">
+                <Wrench className="w-3.5 h-3.5" />
+                <span>Pemasangan</span>
               </div>
-              <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-cyan-700 dark:text-cyan-400">
-                {summary.kecamatanCount}
+              <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-amber-700 dark:text-amber-400">
+                {summary.sudahPasangCount}
+                <span className="text-sm font-normal text-slate-500 dark:text-slate-400">
+                  {' '}
+                  / {summary.total}
+                </span>
               </div>
-              <div
-                className="mt-1 text-[11px] text-slate-600 dark:text-slate-400 truncate"
-                title={summary.kecamatanList.join(', ')}
-              >
-                {summary.kecamatanList.join(', ') || '—'}
+              <div className="mt-1 text-[11px] text-amber-800 dark:text-amber-300">
+                {summary.belumPasangCount} Belum Dipasang
               </div>
             </div>
 
             <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800/80 shadow-2xs">
               <div className="text-[11px] font-medium text-emerald-800 dark:text-emerald-400 uppercase flex items-center gap-1">
-                <Layers className="w-3.5 h-3.5" />
-                <span>Desa / Kelurahan</span>
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Pengesahan MULP</span>
               </div>
               <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
-                {summary.desaCount}
+                {summary.pengesahanSudahCount}
+                <span className="text-sm font-normal text-slate-500 dark:text-slate-400">
+                  {' '}
+                  / {summary.total}
+                </span>
               </div>
               <div className="mt-1 text-[11px] text-emerald-800 dark:text-emerald-300">
-                Wilayah kode KD_KEL terdaftar
+                {summary.total - summary.pengesahanSudahCount} Belum Disahkan
               </div>
             </div>
 
             <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-800/80 shadow-2xs">
               <div className="text-[11px] font-medium text-sky-800 dark:text-sky-400 uppercase flex items-center gap-1">
-                <Building2 className="w-3.5 h-3.5" />
-                <span>Alamat / Dusun</span>
+                <FileCheck2 className="w-3.5 h-3.5" />
+                <span>No Agenda</span>
               </div>
               <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-sky-700 dark:text-sky-400">
-                {summary.alamatCount}
+                {summary.noAgendaCount}
+                <span className="text-sm font-normal text-slate-500 dark:text-slate-400">
+                  {' '}
+                  / {summary.total}
+                </span>
               </div>
               <div className="mt-1 text-[11px] text-sky-800 dark:text-sky-300">
-                Titik dusun / jalan / lorong unik
+                {summary.total - summary.noAgendaCount} Belum Terbit
+              </div>
+            </div>
+
+            <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-cyan-200 dark:border-cyan-800/80 shadow-2xs">
+              <div className="text-[11px] font-medium text-cyan-800 dark:text-cyan-400 uppercase flex items-center gap-1">
+                <Flag className="w-3.5 h-3.5" />
+                <span>Flagging UID</span>
+              </div>
+              <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-cyan-700 dark:text-cyan-400">
+                {summary.flaggingCount}
+                <span className="text-sm font-normal text-slate-500 dark:text-slate-400">
+                  {' '}
+                  / {summary.total}
+                </span>
+              </div>
+              <div className="mt-1 text-[11px] text-slate-600 dark:text-slate-400">
+                {summary.flaggingCount > 0 ? 'Sudah flagging UID' : 'Menunggu flagging UID'}
               </div>
             </div>
 
             <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs">
               <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 uppercase flex items-center gap-1">
                 <Camera className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                <span>Dokumentasi Pasang</span>
+                <span>Dokumentasi</span>
               </div>
               <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
                 {summary.dokumentasiCount}
@@ -472,10 +551,13 @@ export function BpblPusatSection() {
                   / {summary.total}
                 </span>
               </div>
-              <div className="mt-1 text-[11px] text-slate-600 dark:text-slate-400">
-                {summary.dokumentasiCount > 0
-                  ? 'Terisi di kolom dokumentasi'
-                  : 'Menunggu unggahan dokumentasi'}
+              <div className="mt-1 text-[11px] text-slate-600 dark:text-slate-400 flex items-center gap-1">
+                <MapPin className="w-3 h-3 shrink-0" />
+                <span className="truncate">
+                  {summary.dokumentasiCount > 0
+                    ? 'Terisi di spreadsheet'
+                    : 'Belum ada unggahan'}
+                </span>
               </div>
             </div>
           </section>
@@ -492,7 +574,7 @@ export function BpblPusatSection() {
                   Rekapitulasi per {activeGroupMeta.label} ({groups.length} kelompok)
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {activeGroupMeta.description}. Klik salah satu kartu kelompok untuk memfilter tabel detail di bawah.
+                  {activeGroupMeta.description}. Klik salah satu kartu kelompok untuk memfilter tabel semua kolom di bawah.
                 </p>
               </div>
 
@@ -643,16 +725,16 @@ export function BpblPusatSection() {
             </div>
           </section>
 
-          {/* Filterable Customer Data Table */}
+          {/* Full-Column Filterable Customer Data Table */}
           <section className="p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                  Rincian Daftar Pelanggan
+                  Tabel Lengkap Semua Kolom ({headers.length} Kolom)
                   {selectedGroup ? ` — Grup: ${selectedGroup.label}` : ''}
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Cari berdasarkan nama pelanggan, nama KK, NIK, nomor KK, kecamatan, desa, atau alamat dusun.
+                  Menampilkan seluruh {headers.length} kolom langsung dari Google Spreadsheet (geser tabel ke kanan untuk melihat semua kolom).
                 </p>
               </div>
               <span className="text-xs font-mono tabular-nums font-semibold text-cyan-700 dark:text-cyan-400 shrink-0">
@@ -660,19 +742,19 @@ export function BpblPusatSection() {
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-12 gap-2">
-              <div className="xl:col-span-4 relative">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2">
+              <div className="lg:col-span-2 relative">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cari nama, NIK, nomor KK, desa, atau alamat..."
+                  placeholder="Cari nama, NIK, KK, no agenda, alamat, desa..."
                   className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/30 focus:border-cyan-500"
                 />
               </div>
 
-              <div className="xl:col-span-3">
+              <div>
                 <select
                   aria-label="Filter kecamatan"
                   value={kecamatanFilter}
@@ -691,7 +773,7 @@ export function BpblPusatSection() {
                 </select>
               </div>
 
-              <div className="xl:col-span-3">
+              <div>
                 <select
                   aria-label="Filter desa kelurahan"
                   value={desaFilter}
@@ -707,58 +789,79 @@ export function BpblPusatSection() {
                 </select>
               </div>
 
-              <div className="xl:col-span-1">
+              <div>
                 <select
-                  aria-label="Filter kabupaten atau kota"
-                  value={kabupatenFilter}
-                  onChange={(e) => setKabupatenFilter(e.target.value)}
-                  className="w-full px-2 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200"
+                  aria-label="Filter pemasangan instalasi"
+                  value={pemasanganFilter}
+                  onChange={(e) => setPemasanganFilter(e.target.value)}
+                  className="w-full px-2.5 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200"
                 >
-                  <option value="ALL">Kabupaten</option>
-                  {kabupatenOptions.map((k) => (
-                    <option key={k} value={k}>
-                      {k}
+                  <option value="ALL">Pemasangan: Semua</option>
+                  {pemasanganOptions.map((p) => (
+                    <option key={p} value={p}>
+                      {p}
                     </option>
                   ))}
                 </select>
               </div>
 
-              <div className="xl:col-span-1">
+              <div className="grid grid-cols-2 gap-1.5">
                 <select
-                  aria-label="Filter sumber data"
-                  value={sumberFilter}
-                  onChange={(e) => setSumberFilter(e.target.value)}
+                  aria-label="Filter pengesahan MULP"
+                  value={pengesahanFilter}
+                  onChange={(e) => setPengesahanFilter(e.target.value)}
                   className="w-full px-2 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200"
                 >
-                  <option value="ALL">Sumber</option>
-                  {sumberOptions.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
+                  <option value="ALL">MULP: Semua</option>
+                  {pengesahanOptions.map((p) => (
+                    <option key={p} value={p}>
+                      {p}
                     </option>
                   ))}
+                </select>
+
+                <select
+                  aria-label="Filter status no agenda"
+                  value={agendaFilter}
+                  onChange={(e) =>
+                    setAgendaFilter(e.target.value as 'ALL' | 'TERBIT' | 'BELUM')
+                  }
+                  className="w-full px-2 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200"
+                >
+                  <option value="ALL">Agenda: Semua</option>
+                  <option value="TERBIT">Agenda Terbit</option>
+                  <option value="BELUM">Belum Agenda</option>
                 </select>
               </div>
             </div>
 
-            <div className="overflow-x-auto max-h-[540px] border border-slate-200 dark:border-slate-800 rounded-lg">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead className="bg-slate-50 dark:bg-slate-800/90 sticky top-0 z-10 border-b border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
+            <div className="overflow-x-auto max-h-[600px] border border-slate-200 dark:border-slate-800 rounded-lg">
+              <table className="min-w-full text-left border-collapse text-xs">
+                <thead className="bg-slate-50 dark:bg-slate-800/95 sticky top-0 z-20 border-b border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200">
                   <tr>
-                    <th className="py-2.5 px-3 font-semibold">No</th>
-                    <th className="py-2.5 px-3 font-semibold">Nama Pelanggan &amp; KK</th>
-                    <th className="py-2.5 px-3 font-semibold">NIK &amp; Nomor KK</th>
-                    <th className="py-2.5 px-3 font-semibold">Kecamatan &amp; Desa</th>
-                    <th className="py-2.5 px-3 font-semibold">Alamat / Dusun</th>
-                    <th className="py-2.5 px-3 font-semibold">Unit PLN</th>
-                    <th className="py-2.5 px-3 font-semibold">Sumber Data</th>
-                    <th className="py-2.5 px-3 font-semibold">Dokumentasi</th>
+                    {headers.map((header, idx) => {
+                      const stickyLeft =
+                        idx === 0
+                          ? 'md:sticky md:left-0 md:z-30 md:bg-slate-50 md:dark:bg-slate-800/95'
+                          : idx === 1
+                          ? 'md:sticky md:left-[52px] md:z-30 md:bg-slate-50 md:dark:bg-slate-800/95 md:border-r md:border-slate-200 md:dark:border-slate-700'
+                          : '';
+                      return (
+                        <th
+                          key={`${idx}-${header}`}
+                          className={`py-2.5 px-3 font-semibold whitespace-nowrap ${stickyLeft}`}
+                        >
+                          {header}
+                        </th>
+                      );
+                    })}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {filteredRecords.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={8}
+                        colSpan={Math.max(1, headers.length)}
                         className="py-10 text-center text-xs text-slate-500 dark:text-slate-400 space-y-2"
                       >
                         <div>
@@ -780,83 +883,62 @@ export function BpblPusatSection() {
                     filteredRecords.map((r) => (
                       <tr
                         key={r.id}
-                        className="hover:bg-slate-50/80 dark:hover:bg-slate-800/60 align-top"
+                        className="group hover:bg-slate-50/90 dark:hover:bg-slate-800/70"
                       >
-                        <td className="py-2.5 px-3 font-mono tabular-nums font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                          {r.no}
-                        </td>
+                        {headers.map((header, idx) => {
+                          const val = r.cells[idx] ?? '';
+                          const norm = normalizeHeader(header);
+                          const isMono = MONO_HEADERS.has(norm);
+                          const stickyLeft =
+                            idx === 0
+                              ? 'md:sticky md:left-0 md:z-10 md:bg-white md:dark:bg-slate-900 md:group-hover:bg-slate-50 md:dark:group-hover:bg-slate-800 font-semibold w-[52px]'
+                              : idx === 1
+                              ? 'md:sticky md:left-[52px] md:z-10 md:bg-white md:dark:bg-slate-900 md:group-hover:bg-slate-50 md:dark:group-hover:bg-slate-800 md:border-r md:border-slate-200 md:dark:border-slate-700 font-semibold text-slate-900 dark:text-slate-100'
+                              : '';
 
-                        <td className="py-2.5 px-3 min-w-[170px]">
-                          <div className="font-semibold text-slate-900 dark:text-slate-100">
-                            {r.namaPelanggan}
-                          </div>
-                          {r.namaKk && r.namaKk !== r.namaPelanggan && (
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                              KK: {r.namaKk}
-                            </div>
-                          )}
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                            {r.kabupatenKota}
-                          </div>
-                        </td>
+                          let content: React.ReactNode = val || (
+                            <span className="text-slate-400 dark:text-slate-600">—</span>
+                          );
 
-                        <td className="py-2.5 px-3 font-mono tabular-nums text-[11px] min-w-[180px]">
-                          <div className="text-slate-800 dark:text-slate-200">
-                            NIK: {r.nik || '—'}
-                          </div>
-                          <div className="text-slate-500 dark:text-slate-400 mt-0.5">
-                            KK: {r.nomorKk || '—'}
-                          </div>
-                        </td>
-
-                        <td className="py-2.5 px-3 min-w-[180px]">
-                          <div className="font-medium text-slate-900 dark:text-slate-100">
-                            {r.desaKelurahan}
-                          </div>
-                          <div className="text-[11px] text-slate-600 dark:text-slate-300">
-                            Kec. {r.kecamatan}
-                          </div>
-                          {(r.kodeKecamatan || r.kodeKelurahan) && (
-                            <div className="text-[10px] font-mono tabular-nums text-slate-400 dark:text-slate-500 mt-0.5">
-                              {[
-                                r.kodeKecamatan ? `Kec ${r.kodeKecamatan}` : '',
-                                r.kodeKelurahan ? `Kel ${r.kodeKelurahan}` : '',
-                              ]
-                                .filter(Boolean)
-                                .join(' · ')}
-                            </div>
-                          )}
-                        </td>
-
-                        <td className="py-2.5 px-3 min-w-[160px] text-slate-700 dark:text-slate-300">
-                          {r.alamat}
-                        </td>
-
-                        <td className="py-2.5 px-3 min-w-[170px] text-[11px]">
-                          <div className="font-semibold text-slate-800 dark:text-slate-200">
-                            {r.namaUlp || '—'}
-                          </div>
-                          <div className="text-slate-500 dark:text-slate-400">
-                            {r.namaUp3 || '—'}
-                          </div>
-                          <div className="font-mono tabular-nums text-[10px] text-slate-400 dark:text-slate-500">
-                            {[r.kodeUiw, r.kodeUp3, r.kodeUlp]
-                              .filter(Boolean)
-                              .join(' · ')}
-                          </div>
-                        </td>
-
-                        <td className="py-2.5 px-3 whitespace-nowrap">
-                          <span className="inline-block px-2 py-0.5 text-[11px] font-mono font-semibold border rounded bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-800">
-                            {r.sumberData}
-                          </span>
-                        </td>
-
-                        <td className="py-2.5 px-3 whitespace-nowrap text-[11px]">
-                          {r.dokumentasiInstalasi ? (
-                            isHttpUrl(r.dokumentasiInstalasi) ? (
+                          if (norm === 'PEMASANGANINSTALASI' && val) {
+                            const isSudah = val.toUpperCase().includes('SUDAH');
+                            content = (
+                              <span
+                                className={`inline-block px-2 py-0.5 text-[11px] font-semibold border rounded whitespace-nowrap ${
+                                  isSudah
+                                    ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                                    : 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                                }`}
+                              >
+                                {val}
+                              </span>
+                            );
+                          } else if (norm === 'PENGESAHANMULP') {
+                            content = val ? (
+                              <span className="inline-block px-2 py-0.5 text-[11px] font-semibold border rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 whitespace-nowrap">
+                                {val}
+                              </span>
+                            ) : (
+                              <span className="text-slate-400 dark:text-slate-600">
+                                Belum
+                              </span>
+                            );
+                          } else if (norm === 'FLAGGINGUID') {
+                            content = val ? (
+                              <span className="inline-block px-2 py-0.5 text-[11px] font-semibold border rounded bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300 border-cyan-200 dark:border-cyan-800 whitespace-nowrap">
+                                {val}
+                              </span>
+                            ) : (
+                              <span className="text-slate-400 dark:text-slate-600">—</span>
+                            );
+                          } else if (
+                            norm.includes('DOKUMENTASI') &&
+                            val &&
+                            isHttpUrl(val)
+                          ) {
+                            content = (
                               <a
-                                href={r.dokumentasiInstalasi}
+                                href={val}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="inline-flex items-center gap-1 text-cyan-700 dark:text-cyan-400 hover:underline font-medium"
@@ -864,17 +946,22 @@ export function BpblPusatSection() {
                                 <ExternalLink className="w-3 h-3" />
                                 <span>Lihat Dokumentasi</span>
                               </a>
-                            ) : (
-                              <span className="text-slate-700 dark:text-slate-300">
-                                {r.dokumentasiInstalasi}
-                              </span>
-                            )
-                          ) : (
-                            <span className="text-slate-400 dark:text-slate-500">
-                              Belum terisi
-                            </span>
-                          )}
-                        </td>
+                            );
+                          }
+
+                          return (
+                            <td
+                              key={`${r.id}-${idx}`}
+                              className={`py-2.5 px-3 whitespace-nowrap ${
+                                isMono
+                                  ? 'font-mono tabular-nums text-slate-700 dark:text-slate-300'
+                                  : 'text-slate-700 dark:text-slate-300'
+                              } ${stickyLeft}`}
+                            >
+                              {content}
+                            </td>
+                          );
+                        })}
                       </tr>
                     ))
                   )}

@@ -24,18 +24,25 @@ export interface BpblPusatRecord {
   namaUp3: string;
   kodeUlp: string;
   namaUlp: string;
-  sumberData: string;
+  pemasanganInstalasi: string;
   dokumentasiInstalasi: string;
+  pengesahanMulp: string;
+  noAgenda: string;
+  flaggingUid: string;
+  cells: string[];
 }
 
 export type BpblPusatGroupBy =
   | 'kecamatan'
   | 'desa'
   | 'alamat'
-  | 'sumberData'
-  | 'kabupaten'
+  | 'pemasangan'
+  | 'pengesahanMulp'
+  | 'noAgenda'
+  | 'flaggingUid'
+  | 'dokumentasi'
   | 'unitPln'
-  | 'dokumentasi';
+  | 'kabupaten';
 
 export interface BpblPusatGroupSummary {
   key: string;
@@ -54,6 +61,7 @@ export interface BpblPusatDataset {
   spreadsheetId: string;
   gid: string;
   fetchedAt: Date;
+  headers: string[];
   records: BpblPusatRecord[];
 }
 
@@ -82,9 +90,12 @@ function findColumnIndex(headers: string[], candidates: string[]): number {
   return -1;
 }
 
-export function parseBpblPusatCsv(csvText: string): BpblPusatRecord[] {
+export function parseBpblPusatCsv(csvText: string): {
+  headers: string[];
+  records: BpblPusatRecord[];
+} {
   const rows = parseDelimitedText(csvText);
-  if (rows.length === 0) return [];
+  if (rows.length === 0) return { headers: [], records: [] };
 
   let headerRowIdx = 0;
   for (let i = 0; i < Math.min(8, rows.length); i++) {
@@ -95,7 +106,19 @@ export function parseBpblPusatCsv(csvText: string): BpblPusatRecord[] {
     }
   }
 
-  const headers = rows[headerRowIdx];
+  const rawHeaders = rows[headerRowIdx];
+  let maxCols = rawHeaders.length;
+  for (let r = headerRowIdx + 1; r < rows.length; r++) {
+    if (rows[r].length > maxCols) {
+      maxCols = rows[r].length;
+    }
+  }
+
+  const headers = Array.from({ length: maxCols }, (_, idx) => {
+    const h = (rawHeaders[idx] || '').trim();
+    return h || `Kolom ${idx + 1}`;
+  });
+
   const idxNo = findColumnIndex(headers, ['NO']);
   const idxNama = findColumnIndex(headers, ['NAMA_PELANGGAN', 'NAMAPELANGGAN']);
   const idxKab = findColumnIndex(headers, ['KABUPATENKOTA', 'KABUPATEN']);
@@ -113,28 +136,43 @@ export function parseBpblPusatCsv(csvText: string): BpblPusatRecord[] {
   const idxNamaUp3 = findColumnIndex(headers, ['NAMA UP3', 'NAMAUP3']);
   const idxKdUlp = findColumnIndex(headers, ['ULP']);
   const idxNamaUlp = findColumnIndex(headers, ['NAMA ULP', 'NAMAULP']);
-  const idxSumber = findColumnIndex(headers, ['SUMBER DATA', 'SUMBERDATA']);
+  const idxPemasangan = findColumnIndex(headers, [
+    'PEMASANGAN INSTALASI',
+    'PEMASANGANINSTALASI',
+  ]);
   const idxDok = findColumnIndex(headers, [
     'DOKUMENTASI PEMASANGAN INSTALASI',
     'DOKUMENTASIPEMASANGANINSTALASI',
     'DOKUMENTASI',
   ]);
+  const idxPengesahan = findColumnIndex(headers, [
+    'PENGESAHAN MULP',
+    'PENGESAHANMULP',
+  ]);
+  const idxNoAgenda = findColumnIndex(headers, ['NO AGENDA', 'NOAGENDA']);
+  const idxFlagging = findColumnIndex(headers, ['FLAGGING UID', 'FLAGGINGUID']);
+
+  const readCol = (row: string[], colIdx: number, fallbackIdx?: number) => {
+    if (colIdx >= 0) return cleanIdentifierCell(row[colIdx]);
+    if (fallbackIdx !== undefined) return cleanIdentifierCell(row[fallbackIdx]);
+    return '';
+  };
 
   const records: BpblPusatRecord[] = [];
   for (let r = headerRowIdx + 1; r < rows.length; r++) {
     const row = rows[r];
-    const namaPelanggan = cleanIdentifierCell(
-      idxNama >= 0 ? row[idxNama] : row[1]
+    const cells = Array.from({ length: maxCols }, (_, cIdx) =>
+      cleanIdentifierCell(row[cIdx])
     );
-    const nik = cleanIdentifierCell(idxNik >= 0 ? row[idxNik] : row[8]);
-    const kecamatan = cleanIdentifierCell(idxKec >= 0 ? row[idxKec] : row[4]);
-    const desaKelurahan = cleanIdentifierCell(
-      idxDesa >= 0 ? row[idxDesa] : row[6]
-    );
+
+    const namaPelanggan = readCol(row, idxNama, 1);
+    const nik = readCol(row, idxNik, 8);
+    const kecamatan = readCol(row, idxKec, 4);
+    const desaKelurahan = readCol(row, idxDesa, 6);
 
     if (!namaPelanggan && !nik && !kecamatan && !desaKelurahan) continue;
 
-    const no = cleanIdentifierCell(idxNo >= 0 ? row[idxNo] : row[0]);
+    const no = readCol(row, idxNo, 0);
     if (no.toUpperCase() === 'TOTAL' || namaPelanggan.toUpperCase() === 'TOTAL') {
       continue;
     }
@@ -143,36 +181,31 @@ export function parseBpblPusatCsv(csvText: string): BpblPusatRecord[] {
       id: `bpbl-pusat-${r}-${no || records.length + 1}`,
       no: no || String(records.length + 1),
       namaPelanggan: namaPelanggan || '—',
-      kabupatenKota:
-        cleanIdentifierCell(idxKab >= 0 ? row[idxKab] : row[2]) || '—',
-      kodeKecamatan: cleanIdentifierCell(
-        idxKdKec >= 0 ? row[idxKdKec] : row[3]
-      ),
+      kabupatenKota: readCol(row, idxKab, 2) || '—',
+      kodeKecamatan: readCol(row, idxKdKec, 3),
       kecamatan: kecamatan || 'Tidak Tercantum',
-      kodeKelurahan: cleanIdentifierCell(
-        idxKdKel >= 0 ? row[idxKdKel] : row[5]
-      ),
+      kodeKelurahan: readCol(row, idxKdKel, 5),
       desaKelurahan: desaKelurahan || 'Tidak Tercantum',
-      alamat: cleanIdentifierCell(idxAlamat >= 0 ? row[idxAlamat] : row[7]) || '—',
+      alamat: readCol(row, idxAlamat, 7) || '—',
       nik,
-      namaKk: cleanIdentifierCell(idxNamaKk >= 0 ? row[idxNamaKk] : row[9]),
-      nomorKk: cleanIdentifierCell(idxNoKk >= 0 ? row[idxNoKk] : row[10]),
-      kodeUiw: cleanIdentifierCell(idxKdUiw >= 0 ? row[idxKdUiw] : row[11]),
-      namaUiw: cleanIdentifierCell(idxNamaUiw >= 0 ? row[idxNamaUiw] : row[12]),
-      kodeUp3: cleanIdentifierCell(idxKdUp3 >= 0 ? row[idxKdUp3] : row[13]),
-      namaUp3: cleanIdentifierCell(idxNamaUp3 >= 0 ? row[idxNamaUp3] : row[14]),
-      kodeUlp: cleanIdentifierCell(idxKdUlp >= 0 ? row[idxKdUlp] : row[15]),
-      namaUlp: cleanIdentifierCell(idxNamaUlp >= 0 ? row[idxNamaUlp] : row[16]),
-      sumberData:
-        cleanIdentifierCell(idxSumber >= 0 ? row[idxSumber] : row[17]) ||
-        'Belum Terisi',
-      dokumentasiInstalasi: cleanIdentifierCell(
-        idxDok >= 0 ? row[idxDok] : row[18]
-      ),
+      namaKk: readCol(row, idxNamaKk, 9),
+      nomorKk: readCol(row, idxNoKk, 10),
+      kodeUiw: readCol(row, idxKdUiw, 11),
+      namaUiw: readCol(row, idxNamaUiw, 12),
+      kodeUp3: readCol(row, idxKdUp3, 13),
+      namaUp3: readCol(row, idxNamaUp3, 14),
+      kodeUlp: readCol(row, idxKdUlp, 15),
+      namaUlp: readCol(row, idxNamaUlp, 16),
+      pemasanganInstalasi: readCol(row, idxPemasangan) || 'Belum Terisi',
+      dokumentasiInstalasi: readCol(row, idxDok),
+      pengesahanMulp: readCol(row, idxPengesahan),
+      noAgenda: readCol(row, idxNoAgenda),
+      flaggingUid: readCol(row, idxFlagging),
+      cells,
     });
   }
 
-  return records;
+  return { headers, records };
 }
 
 export async function fetchBpblPusatData(): Promise<BpblPusatDataset> {
@@ -181,13 +214,14 @@ export async function fetchBpblPusatData(): Promise<BpblPusatDataset> {
     BPBL_PUSAT_GID,
     'BPBL Anggaran Pusat 2026'
   );
-  const records = parseBpblPusatCsv(csvText);
+  const { headers, records } = parseBpblPusatCsv(csvText);
 
   return {
     title: 'BPBL ULP KBJ Anggaran Pusat Tahun 2026 (Sheet1 · gid=0)',
     spreadsheetId: BPBL_PUSAT_SPREADSHEET_ID,
     gid: BPBL_PUSAT_GID,
     fetchedAt: new Date(),
+    headers,
     records,
   };
 }
@@ -235,18 +269,38 @@ export function groupBpblPusatRecords(
         key = `${r.desaKelurahan}::${r.alamat}`;
         label = r.alamat || '—';
         parentLabel = `${r.desaKelurahan} · Kec. ${r.kecamatan}`;
-        subKey = r.sumberData;
+        subKey = r.pengesahanMulp ? `MULP: ${r.pengesahanMulp}` : 'MULP: Belum';
         break;
-      case 'sumberData':
-        key = r.sumberData || 'Belum Terisi';
+      case 'pemasangan':
+        key = r.pemasanganInstalasi || 'Belum Terisi';
         label = key;
-        parentLabel = r.namaUlp || 'ULP KALEBAJENG';
+        parentLabel = 'Kolom PEMASANGAN INSTALASI';
         subKey = r.kecamatan;
         break;
-      case 'kabupaten':
-        key = r.kabupatenKota || '—';
+      case 'pengesahanMulp':
+        key = r.pengesahanMulp || 'Belum Disahkan';
+        label = r.pengesahanMulp ? `MULP: ${r.pengesahanMulp}` : 'Belum Disahkan MULP';
+        parentLabel = 'Kolom PENGESAHAN MULP';
+        subKey = r.kecamatan;
+        break;
+      case 'noAgenda':
+        key = r.noAgenda ? 'Sudah Terbit No Agenda' : 'Belum Ada No Agenda';
         label = key;
-        parentLabel = r.namaUp3 || 'UP3 MAKASSAR SELATAN';
+        parentLabel = 'Kolom NO AGENDA';
+        subKey = r.kecamatan;
+        break;
+      case 'flaggingUid':
+        key = r.flaggingUid || 'Belum Flagging UID';
+        label = r.flaggingUid ? `UID: ${r.flaggingUid}` : 'Belum Flagging UID';
+        parentLabel = 'Kolom FLAGGING UID';
+        subKey = r.kecamatan;
+        break;
+      case 'dokumentasi':
+        key = r.dokumentasiInstalasi
+          ? 'Sudah Ada Dokumentasi'
+          : 'Belum Ada Dokumentasi';
+        label = key;
+        parentLabel = 'Kolom DOKUMENTASI PEMASANGAN INSTALASI';
         subKey = r.kecamatan;
         break;
       case 'unitPln':
@@ -256,12 +310,10 @@ export function groupBpblPusatRecords(
         parentLabel = [r.namaUiw, r.namaUp3].filter(Boolean).join(' · ');
         subKey = r.kecamatan;
         break;
-      case 'dokumentasi':
-        key = r.dokumentasiInstalasi
-          ? 'Sudah Ada Dokumentasi'
-          : 'Belum Ada Dokumentasi';
+      case 'kabupaten':
+        key = r.kabupatenKota || '—';
         label = key;
-        parentLabel = 'Kolom Dokumentasi Pemasangan Instalasi';
+        parentLabel = r.namaUp3 || 'UP3 MAKASSAR SELATAN';
         subKey = r.kecamatan;
         break;
     }
@@ -304,56 +356,52 @@ export function groupBpblPusatRecords(
 
 export function exportBpblPusatToCSV(
   records: BpblPusatRecord[],
+  headers: string[],
   label = 'semua-data'
 ): void {
-  const headers = [
-    'NO',
-    'NAMA_PELANGGAN',
-    'KABUPATENKOTA',
-    'KD_KEC',
-    'KECAMATAN',
-    'KD_KEL',
-    'DESAKELURAHAN',
-    'ALAMAT',
-    'NIK',
-    'NAMAKK',
-    'NOMORKK',
-    'UIW/UID',
-    'NAMA UIW/UID',
-    'UP3',
-    'NAMA UP3',
-    'ULP',
-    'NAMA ULP',
-    'SUMBER DATA',
-    'DOKUMENTASI PEMASANGAN INSTALASI',
-  ];
+  const effectiveHeaders =
+    headers.length > 0
+      ? headers
+      : [
+          'NO',
+          'NAMA_PELANGGAN',
+          'KABUPATENKOTA',
+          'KD_KEC',
+          'KECAMATAN',
+          'KD_KEL',
+          'DESAKELURAHAN',
+          'ALAMAT',
+          'NIK',
+          'NAMAKK',
+          'NOMORKK',
+          'UIW/UID',
+          'NAMA UIW/UID',
+          'UP3',
+          'NAMA UP3',
+          'ULP',
+          'NAMA ULP',
+          'PEMASANGAN INSTALASI',
+          'DOKUMENTASI PEMASANGAN INSTALASI',
+          'PENGESAHAN MULP',
+          'NO AGENDA',
+          'FLAGGING UID',
+        ];
+
+  const longNumericHeaders = new Set(['NIK', 'NOMORKK', 'NOAGENDA']);
 
   const escapeCsv = (val: string) => `"${String(val ?? '').replace(/"/g, '""')}"`;
 
   const lines = [
-    headers.map(escapeCsv).join(','),
+    effectiveHeaders.map(escapeCsv).join(','),
     ...records.map((r) =>
-      [
-        r.no,
-        r.namaPelanggan,
-        r.kabupatenKota,
-        r.kodeKecamatan,
-        r.kecamatan,
-        r.kodeKelurahan,
-        r.desaKelurahan,
-        r.alamat,
-        r.nik ? `'${r.nik}` : '',
-        r.namaKk,
-        r.nomorKk ? `'${r.nomorKk}` : '',
-        r.kodeUiw,
-        r.namaUiw,
-        r.kodeUp3,
-        r.namaUp3,
-        r.kodeUlp,
-        r.namaUlp,
-        r.sumberData,
-        r.dokumentasiInstalasi,
-      ]
+      effectiveHeaders
+        .map((h, idx) => {
+          const val = r.cells[idx] ?? '';
+          if (val && longNumericHeaders.has(normalizeHeaderName(h))) {
+            return `'${val}`;
+          }
+          return val;
+        })
         .map(escapeCsv)
         .join(',')
     ),
