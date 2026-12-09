@@ -3,6 +3,7 @@ import {
   BarChart3,
   CalendarDays,
   ChevronRight,
+  Gauge,
   Moon,
   ShieldAlert,
   Sun,
@@ -13,6 +14,7 @@ import {
 import { useEffect, useState } from 'react';
 import { fetchBpblPusatData } from '../services/bpblPusatService';
 import { fetchBpblTab } from '../services/bpblSheetService';
+import { fetchGarduSheet } from '../services/garduLoadService';
 import { fetchPbPdFullDataset } from '../services/pbPdPerluasanService';
 import {
   fetchWarehouseMonthTab,
@@ -24,7 +26,8 @@ export type PortalDestination =
   | { menu: 'warehouse'; section?: string }
   | { menu: 'bpbl' }
   | { menu: 'bpbl-pusat' }
-  | { menu: 'pb-pd' };
+  | { menu: 'pb-pd' }
+  | { menu: 'gardu' };
 
 interface PortalHomeViewProps {
   darkMode: boolean;
@@ -45,6 +48,8 @@ interface LivePortalStats {
   bpblPusatAgenda: number | null;
   pbPd2026Total: number | null;
   pbPdLspTotal: number | null;
+  garduTotal: number | null;
+  garduOverload: number | null;
 }
 
 export function PortalHomeView({
@@ -67,6 +72,8 @@ export function PortalHomeView({
     bpblPusatAgenda: null,
     pbPd2026Total: null,
     pbPdLspTotal: null,
+    garduTotal: null,
+    garduOverload: null,
   });
 
   useEffect(() => {
@@ -86,7 +93,8 @@ export function PortalHomeView({
         fetchBpblTab('gowa'),
         fetchBpblPusatData(),
         fetchPbPdFullDataset(),
-      ]).then(([whRes, bpblRes, pusatRes, pbPdRes]) => {
+        fetchGarduSheet(),
+      ]).then(([whRes, bpblRes, pusatRes, pbPdRes, garduRes]) => {
         if (!active) return;
         const next: LivePortalStats = {
           warehouseItems: null,
@@ -101,6 +109,8 @@ export function PortalHomeView({
           bpblPusatAgenda: null,
           pbPd2026Total: null,
           pbPdLspTotal: null,
+          garduTotal: null,
+          garduOverload: null,
         };
         if (whRes.status === 'fulfilled') {
           const items = whRes.value.items;
@@ -130,6 +140,13 @@ export function PortalHomeView({
         if (pbPdRes.status === 'fulfilled') {
           next.pbPd2026Total = pbPdRes.value.sheet2026.length;
           next.pbPdLspTotal = pbPdRes.value.sheetLsp.length;
+        }
+        if (garduRes.status === 'fulfilled') {
+          const garduRecs = garduRes.value.records;
+          next.garduTotal = garduRecs.length;
+          next.garduOverload = garduRecs.filter(
+            (r) => r.indexPembebanan === 'OVERLOAD'
+          ).length;
         }
         setStats(next);
       });
@@ -232,6 +249,18 @@ export function PortalHomeView({
       iconBg: 'bg-blue-600 text-white',
       icon: Wrench,
       destination: { menu: 'pb-pd' },
+    },
+    {
+      id: 'beban-gardu',
+      title: 'Beban Gardu & Kalkulator Simulasi',
+      subtitle: 'Tampilan data Kolom D (Kapasitas) & Kolom M (% Pembebanan) beserta kalkulator simulasi trafo',
+      metricText:
+        stats.garduTotal !== null
+          ? `${stats.garduTotal} Gardu · ${stats.garduOverload} Overload (≥80%)`
+          : 'Sheet1 · Kolom D & M Live',
+      iconBg: 'bg-rose-600 text-white',
+      icon: Gauge,
+      destination: { menu: 'gardu' },
     },
   ];
 

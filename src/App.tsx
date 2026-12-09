@@ -2,6 +2,7 @@ import {
   BarChart3,
   ChevronLeft,
   ChevronRight,
+  Gauge,
   Home,
   Menu,
   Moon,
@@ -14,12 +15,19 @@ import {
 import { Component, ReactNode, useEffect, useState } from 'react';
 import { BpblPusatSection } from './components/BpblPusatSection';
 import { BpblSheetSection } from './components/BpblSheetSection';
+import { GarduLoadSection } from './components/GarduLoadSection';
 import { PbPdPerluasanSection } from './components/PbPdPerluasanSection';
 import { PlnEmblem } from './components/PlnEmblem';
 import { PortalDestination, PortalHomeView } from './components/PortalHomeView';
 import { WarehouseDashboard } from './components/WarehouseDashboard';
 
-type ActiveView = 'home' | 'warehouse' | 'bpbl' | 'bpbl-pusat' | 'pb-pd';
+type ActiveView =
+  | 'home'
+  | 'warehouse'
+  | 'bpbl'
+  | 'bpbl-pusat'
+  | 'pb-pd'
+  | 'gardu';
 
 class AppErrorBoundary extends Component<
   { children: ReactNode },
@@ -94,6 +102,9 @@ function DashboardShell() {
     } else if (dest.menu === 'pb-pd') {
       setInitialSection(undefined);
       setActiveView('pb-pd');
+    } else if (dest.menu === 'gardu') {
+      setInitialSection(undefined);
+      setActiveView('gardu');
     } else {
       setInitialSection(undefined);
       setActiveView('bpbl');
@@ -153,6 +164,12 @@ function DashboardShell() {
       sublabel: 'Sheet 2026 · LSP · Ket.',
       icon: Wrench,
     },
+    {
+      id: 'gardu',
+      label: 'Beban Gardu & Trafo',
+      sublabel: 'Kolom D & M · Kalkulator',
+      icon: Gauge,
+    },
   ];
 
   const activeBreadcrumbLabel =
@@ -162,6 +179,8 @@ function DashboardShell() {
       ? 'BPBL Anggaran Pusat 2026'
       : activeView === 'pb-pd'
       ? 'Monitoring PB/PD & Perluasan'
+      : activeView === 'gardu'
+      ? 'Beban Gardu & Kalkulator Simulasi'
       : 'Data BPBL T.A 2026';
 
   return (
@@ -369,6 +388,10 @@ function DashboardShell() {
           ) : activeView === 'pb-pd' ? (
             <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6">
               <PbPdPerluasanSection />
+            </main>
+          ) : activeView === 'gardu' ? (
+            <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6">
+              <GarduLoadSection />
             </main>
           ) : (
             <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6">
