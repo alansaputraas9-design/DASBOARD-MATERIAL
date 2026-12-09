@@ -2,7 +2,6 @@ import {
   AlertCircle,
   Camera,
   CheckCircle2,
-  Download,
   ExternalLink,
   FileCheck2,
   FileSpreadsheet,
@@ -17,11 +16,9 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  BPBL_PUSAT_SPREADSHEET_EDIT_URL,
   BpblPusatDataset,
   BpblPusatGroupBy,
   BpblPusatRecord,
-  exportBpblPusatToCSV,
   fetchBpblPusatData,
   groupBpblPusatRecords,
 } from '../services/bpblPusatService';
@@ -392,16 +389,6 @@ export function BpblPusatSection() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <a
-              href={BPBL_PUSAT_SPREADSHEET_EDIT_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
-            >
-              <ExternalLink className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
-              <span>Buka Spreadsheet</span>
-            </a>
-
             <button
               type="button"
               disabled={loading}
@@ -411,23 +398,6 @@ export function BpblPusatSection() {
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span>{loading ? 'Menyinkronkan...' : 'Muat Ulang Live'}</span>
             </button>
-
-            {filteredRecords.length > 0 && (
-              <button
-                type="button"
-                onClick={() =>
-                  exportBpblPusatToCSV(
-                    filteredRecords,
-                    headers,
-                    selectedGroup ? selectedGroup.label : activeGroupMeta.id
-                  )
-                }
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-900 bg-amber-300/90 hover:bg-amber-400 border border-amber-400 rounded-lg transition-colors whitespace-nowrap shrink-0"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Ekspor CSV ({filteredRecords.length})</span>
-              </button>
-            )}
           </div>
         </div>
       </section>

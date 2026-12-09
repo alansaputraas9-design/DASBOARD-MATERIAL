@@ -3,8 +3,6 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   BarChart3,
-  Download,
-  ExternalLink,
   Link2,
   PackageCheck,
   RefreshCw,
@@ -17,12 +15,10 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   computeSafetyStockSimulation,
-  exportPeriodToCSV,
   fetchWarehouseMonthTab,
   MaterialGroup,
   SafetyStockParams,
   WAREHOUSE_MONTH_TABS,
-  WAREHOUSE_SPREADSHEET_EDIT_URL,
   WarehouseMaterialItem,
   WarehousePeriodData,
 } from '../services/warehouseSheetService';
@@ -573,16 +569,6 @@ export function WarehouseDashboard({ initialSection }: WarehouseDashboardProps =
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <a
-                href={WAREHOUSE_SPREADSHEET_EDIT_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
-              >
-                <ExternalLink className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
-                <span>Buka Spreadsheet</span>
-              </a>
-
               <button
                 type="button"
                 disabled={loadingPrimary}
@@ -597,17 +583,6 @@ export function WarehouseDashboard({ initialSection }: WarehouseDashboardProps =
                 />
                 <span>{loadingPrimary ? 'Menyinkronkan...' : 'Muat Ulang Live'}</span>
               </button>
-
-              {activePeriod && (
-                <button
-                  type="button"
-                  onClick={() => exportPeriodToCSV(activePeriod, simParams)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-900 bg-amber-300 hover:bg-amber-400 border border-amber-400 rounded-lg transition-colors whitespace-nowrap shrink-0"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Ekspor CSV</span>
-                </button>
-              )}
             </div>
           </div>
 

@@ -1,15 +1,16 @@
 import { useState } from 'react';
 
 interface PlnEmblemProps {
-  size?: 'sm' | 'md' | 'lg' | 'xl';
+  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   className?: string;
 }
 
 const SIZE_CLASSES: Record<NonNullable<PlnEmblemProps['size']>, string> = {
-  sm: 'w-8 h-9 rounded-lg p-1',
-  md: 'w-11 h-12 rounded-xl p-1',
-  lg: 'w-14 h-16 rounded-xl p-1.5',
-  xl: 'w-20 h-24 rounded-2xl p-2',
+  xs: 'w-5 h-5 rounded-sm p-0 border-0 shadow-none bg-transparent',
+  sm: 'w-8 h-9 rounded-lg p-1 border border-sky-200/90 shadow-sm bg-white',
+  md: 'w-11 h-12 rounded-xl p-1 border border-sky-200/90 shadow-sm bg-white',
+  lg: 'w-14 h-16 rounded-xl p-1.5 border border-sky-200/90 shadow-sm bg-white',
+  xl: 'w-20 h-24 rounded-2xl p-2 border border-sky-200/90 shadow-sm bg-white',
 };
 
 export function PlnEmblem({ size = 'md', className = '' }: PlnEmblemProps) {
@@ -17,7 +18,7 @@ export function PlnEmblem({ size = 'md', className = '' }: PlnEmblemProps) {
 
   return (
     <div
-      className={`relative overflow-hidden bg-white border border-sky-200/90 shadow-sm shrink-0 flex items-center justify-center ${SIZE_CLASSES[size]} ${className}`}
+      className={`relative overflow-hidden shrink-0 flex items-center justify-center ${SIZE_CLASSES[size]} ${className}`}
     >
       {!imgFailed ? (
         <img

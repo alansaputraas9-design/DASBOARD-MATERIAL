@@ -1,8 +1,6 @@
 import {
   AlertCircle,
   CheckCircle2,
-  Download,
-  ExternalLink,
   FileSpreadsheet,
   MapPin,
   RefreshCw,
@@ -12,13 +10,11 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  BPBL_SPREADSHEET_EDIT_URL,
   BPBL_TABS,
   BpblProgressStage,
   BpblRecord,
   BpblTabData,
   BpblTabId,
-  exportBpblRecordsToCSV,
   fetchBpblTab,
 } from '../services/bpblSheetService';
 import { DonutChart, HorizontalBarChart, VerticalBarChart } from './Charts';
@@ -323,16 +319,6 @@ export function BpblSheetSection() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <a
-              href={BPBL_SPREADSHEET_EDIT_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
-            >
-              <ExternalLink className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
-              <span>Buka Spreadsheet</span>
-            </a>
-
             <button
               type="button"
               disabled={loading}
@@ -342,19 +328,6 @@ export function BpblSheetSection() {
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span>{loading ? 'Menyinkronkan...' : 'Muat Ulang Live'}</span>
             </button>
-
-            {filteredRecords.length > 0 && (
-              <button
-                type="button"
-                onClick={() =>
-                  exportBpblRecordsToCSV(tabData?.meta.name || activeTabId, filteredRecords)
-                }
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-900 bg-amber-300/90 hover:bg-amber-400 border border-amber-400 rounded-lg transition-colors whitespace-nowrap shrink-0"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Ekspor CSV ({filteredRecords.length})</span>
-              </button>
-            )}
           </div>
         </div>
 

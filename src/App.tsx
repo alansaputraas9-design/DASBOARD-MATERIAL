@@ -1,4 +1,5 @@
 import {
+  ArrowLeft,
   BarChart3,
   ChevronLeft,
   ChevronRight,
@@ -75,24 +76,20 @@ function DashboardShell() {
   );
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
-  const [darkMode, setDarkMode] = useState<boolean>(() => {
-    try {
-      return window.localStorage.getItem('kbj_dark_mode') === 'true';
-    } catch {
-      return false;
-    }
-  });
+  const [darkMode, setDarkMode] = useState<boolean>(true);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
     try {
-      window.localStorage.setItem('kbj_dark_mode', String(darkMode));
+      window.localStorage.removeItem('kbj_dark_mode');
     } catch {
       // ignore storage errors
     }
   }, [darkMode]);
 
   function handlePortalNavigate(dest: PortalDestination) {
+    setDarkMode(false);
+    document.documentElement.classList.remove('dark');
     if (dest.menu === 'warehouse') {
       setInitialSection(dest.section);
       setActiveView('warehouse');
@@ -113,19 +110,16 @@ function DashboardShell() {
   }
 
   function handleSelectSidebarItem(view: ActiveView, section?: string) {
+    const nextDark = view === 'home';
+    setDarkMode(nextDark);
+    document.documentElement.classList.toggle('dark', nextDark);
     setInitialSection(section);
     setActiveView(view);
     setMobileMenuOpen(false);
   }
 
   if (activeView === 'home') {
-    return (
-      <PortalHomeView
-        darkMode={darkMode}
-        onToggleDarkMode={() => setDarkMode((v) => !v)}
-        onNavigate={handlePortalNavigate}
-      />
-    );
+    return <PortalHomeView onNavigate={handlePortalNavigate} />;
   }
 
   const navItems: Array<{
@@ -353,10 +347,11 @@ function DashboardShell() {
             <button
               type="button"
               onClick={() => handleSelectSidebarItem('home')}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-cyan-50 dark:hover:bg-cyan-950/60 hover:text-cyan-700 dark:hover:text-cyan-300 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 px-3.5 py-1.5 text-xs font-bold text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200/90 dark:border-slate-700 hover:border-cyan-400 dark:hover:border-cyan-500 rounded-full shadow-xs transition-all whitespace-nowrap shrink-0"
             >
-              <Home className="w-3.5 h-3.5" />
-              <span>Portal</span>
+              <ArrowLeft className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
+              <PlnEmblem size="xs" />
+              <span>Home ULP Kalebajeng</span>
             </button>
 
             <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 truncate">
