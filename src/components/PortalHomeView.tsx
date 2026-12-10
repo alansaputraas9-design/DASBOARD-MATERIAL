@@ -1,11 +1,11 @@
 import {
   ArrowRight,
-  BarChart3,
   CalendarDays,
   Check,
   ChevronDown,
   Gauge,
   LayoutGrid,
+  Package,
   RefreshCw,
   Users,
   Wrench,
@@ -17,13 +17,13 @@ import { fetchBpblTab } from '../services/bpblSheetService';
 import { fetchGarduSheet } from '../services/garduLoadService';
 import { fetchPbPdFullDataset } from '../services/pbPdPerluasanService';
 import {
-  fetchWarehouseMonthTab,
-  WAREHOUSE_MONTH_TABS,
-} from '../services/warehouseSheetService';
+  fetchPemakaianSheetTab,
+  PEMAKAIAN_SHEET_TABS,
+} from '../services/pemakaianMaterialService';
 import { PlnEmblem } from './PlnEmblem';
 
 export type PortalDestination =
-  | { menu: 'warehouse'; section?: string }
+  | { menu: 'pemakaian-material' }
   | { menu: 'bpbl' }
   | { menu: 'bpbl-pusat' }
   | { menu: 'pb-pd' }
@@ -34,9 +34,9 @@ interface PortalHomeViewProps {
 }
 
 interface LivePortalStats {
-  warehouseItems: number | null;
-  warehouseMasuk: number | null;
-  warehouseKeluar: number | null;
+  pemakaianItems: number | null;
+  pemakaianMasuk: number | null;
+  pemakaianKeluar: number | null;
   bpblTotal: number | null;
   bpblSiapMeter: number | null;
   bpblPusatTotal: number | null;
@@ -58,9 +58,9 @@ export function PortalHomeView({ onNavigate }: PortalHomeViewProps) {
   const sectionMenuRef = useRef<HTMLDivElement>(null);
   const mountedRef = useRef(true);
   const [stats, setStats] = useState<LivePortalStats>({
-    warehouseItems: null,
-    warehouseMasuk: null,
-    warehouseKeluar: null,
+    pemakaianItems: null,
+    pemakaianMasuk: null,
+    pemakaianKeluar: null,
     bpblTotal: null,
     bpblSiapMeter: null,
     bpblPusatTotal: null,
@@ -108,24 +108,22 @@ export function PortalHomeView({ onNavigate }: PortalHomeViewProps) {
   }, [sectionMenuOpen]);
 
   const loadPortalStats = useCallback(() => {
-    const oktTab =
-      WAREHOUSE_MONTH_TABS.find((t) => t.gid === '410640151') ||
-      WAREHOUSE_MONTH_TABS[9];
+    const janTab = PEMAKAIAN_SHEET_TABS[0];
 
     setSyncingStats(true);
     Promise.allSettled([
-      fetchWarehouseMonthTab(oktTab),
+      fetchPemakaianSheetTab(janTab),
       fetchBpblTab('gowa'),
       fetchBpblPusatData(),
       fetchPbPdFullDataset(),
       fetchGarduSheet(),
     ])
-      .then(([whRes, bpblRes, pusatRes, pbPdRes, garduRes]) => {
+      .then(([pmRes, bpblRes, pusatRes, pbPdRes, garduRes]) => {
         if (!mountedRef.current) return;
         const next: LivePortalStats = {
-          warehouseItems: null,
-          warehouseMasuk: null,
-          warehouseKeluar: null,
+          pemakaianItems: null,
+          pemakaianMasuk: null,
+          pemakaianKeluar: null,
           bpblTotal: null,
           bpblSiapMeter: null,
           bpblPusatTotal: null,
@@ -138,11 +136,10 @@ export function PortalHomeView({ onNavigate }: PortalHomeViewProps) {
           garduTotal: null,
           garduOverload: null,
         };
-        if (whRes.status === 'fulfilled') {
-          const items = whRes.value.items;
-          next.warehouseItems = items.length;
-          next.warehouseMasuk = items.reduce((s, i) => s + i.jumlahMasuk, 0);
-          next.warehouseKeluar = items.reduce((s, i) => s + i.jumlahKeluar, 0);
+        if (pmRes.status === 'fulfilled') {
+          next.pemakaianItems = pmRes.value.summary.totalItems;
+          next.pemakaianMasuk = pmRes.value.summary.totalMasuk;
+          next.pemakaianKeluar = pmRes.value.summary.totalKeluar;
         }
         if (bpblRes.status === 'fulfilled') {
           const recs = bpblRes.value.records;
@@ -222,21 +219,21 @@ export function PortalHomeView({ onNavigate }: PortalHomeViewProps) {
     metricText: string;
     metricColor: string;
     iconBg: string;
-    icon: typeof BarChart3;
+    icon: typeof Package;
     destination: PortalDestination;
   }> = [
     {
-      id: 'material-overview',
-      title: 'Monitoring Material',
-      subtitle: 'Stok awal, masuk, keluar & saldo harian (OKT 2026)',
+      id: 'pemakaian-material',
+      title: 'Pemakaian Material',
+      subtitle: 'Rekap 12 sheet bulanan (JAN–DES 2026), kelompok APP & HAR',
       metricText:
-        stats.warehouseItems !== null
-          ? `${stats.warehouseItems} Item`
-          : '11 Bulan Live',
-      metricColor: 'text-indigo-700 dark:text-indigo-400',
+        stats.pemakaianItems !== null
+          ? `${PEMAKAIAN_SHEET_TABS.length} Sheet · ${stats.pemakaianItems} Item`
+          : '12 Sheet · 2026',
+      metricColor: 'text-cyan-700 dark:text-cyan-400',
       iconBg: 'bg-cyan-600 text-white',
-      icon: BarChart3,
-      destination: { menu: 'warehouse', section: 'section-charts' },
+      icon: Package,
+      destination: { menu: 'pemakaian-material' },
     },
     {
       id: 'data-bpbl',
@@ -473,7 +470,7 @@ export function PortalHomeView({ onNavigate }: PortalHomeViewProps) {
                 Menu Operasional &amp; Monitoring Utama
               </h2>
               <p className="text-xs text-slate-700 dark:text-slate-300">
-                Pilih modul pemantauan gudang KBJ-Bahagia, penyambungan BPBL 2026, atau simulasi beban gardu langsung dari Google Spreadsheet live.
+                Pilih modul pemakaian material 12 sheet 2026, penyambungan BPBL, perluasan PB/PD, atau simulasi beban gardu.
               </p>
             </div>
           </div>

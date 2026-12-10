@@ -1,12 +1,12 @@
 import {
   ArrowLeft,
-  BarChart3,
   ChevronLeft,
   ChevronRight,
   Gauge,
   Home,
   Menu,
   Moon,
+  Package,
   Sun,
   Users,
   Wrench,
@@ -18,13 +18,13 @@ import { BpblPusatSection } from './components/BpblPusatSection';
 import { BpblSheetSection } from './components/BpblSheetSection';
 import { GarduLoadSection } from './components/GarduLoadSection';
 import { PbPdPerluasanSection } from './components/PbPdPerluasanSection';
+import { PemakaianMaterialSection } from './components/PemakaianMaterialSection';
 import { PlnEmblem } from './components/PlnEmblem';
 import { PortalDestination, PortalHomeView } from './components/PortalHomeView';
-import { WarehouseDashboard } from './components/WarehouseDashboard';
 
 type ActiveView =
   | 'home'
-  | 'warehouse'
+  | 'pemakaian-material'
   | 'bpbl'
   | 'bpbl-pusat'
   | 'pb-pd'
@@ -90,9 +90,9 @@ function DashboardShell() {
   function handlePortalNavigate(dest: PortalDestination) {
     setDarkMode(false);
     document.documentElement.classList.remove('dark');
-    if (dest.menu === 'warehouse') {
-      setInitialSection(dest.section);
-      setActiveView('warehouse');
+    if (dest.menu === 'pemakaian-material') {
+      setInitialSection(undefined);
+      setActiveView('pemakaian-material');
     } else if (dest.menu === 'bpbl-pusat') {
       setInitialSection(undefined);
       setActiveView('bpbl-pusat');
@@ -135,10 +135,10 @@ function DashboardShell() {
       icon: Home,
     },
     {
-      id: 'warehouse',
-      label: 'Material & Grafik',
-      sublabel: 'Gudang KBJ-Bahagia 2026',
-      icon: BarChart3,
+      id: 'pemakaian-material',
+      label: 'Pemakaian Material',
+      sublabel: '12 Sheet · JAN–DES 2026',
+      icon: Package,
     },
     {
       id: 'bpbl',
@@ -167,8 +167,8 @@ function DashboardShell() {
   ];
 
   const activeBreadcrumbLabel =
-    activeView === 'warehouse'
-      ? 'Material & Grafik Gudang'
+    activeView === 'pemakaian-material'
+      ? 'Pemakaian Material Gudang (12 Sheet)'
       : activeView === 'bpbl-pusat'
       ? 'BPBL Anggaran Pusat 2026'
       : activeView === 'pb-pd'
@@ -374,8 +374,10 @@ function DashboardShell() {
 
         {/* Active Module Viewport */}
         <div className="flex-1 min-w-0">
-          {activeView === 'warehouse' ? (
-            <WarehouseDashboard initialSection={initialSection} />
+          {activeView === 'pemakaian-material' ? (
+            <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6">
+              <PemakaianMaterialSection />
+            </main>
           ) : activeView === 'bpbl-pusat' ? (
             <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6">
               <BpblPusatSection />
